@@ -12993,19 +12993,19 @@
     "recyclesInto": null
   },
   {
-    "id": "study-armchair-design-res-armchair-01-a",
+    "id": "study-armchair-design-res-sofa-01-y150-a",
     "name": "Study Armchair Design",
     "type": "Design",
-    "rarity": "legendary",
+    "rarity": "uncommon",
     "value": 5000,
     "recipe": null,
     "recyclesInto": null
   },
   {
-    "id": "study-armchair-design-res-sofa-01-y150-a",
+    "id": "study-armchair-design-res-armchair-01-a",
     "name": "Study Armchair Design",
     "type": "Design",
-    "rarity": "uncommon",
+    "rarity": "legendary",
     "value": 5000,
     "recipe": null,
     "recyclesInto": null
