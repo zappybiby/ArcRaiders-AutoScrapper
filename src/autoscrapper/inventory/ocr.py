@@ -56,19 +56,33 @@ def _action_template(action: str) -> np.ndarray:
     return template
 
 
-def _action_bounds(gray: np.ndarray, action: str) -> tuple[int, int, int, int] | None:
-    height, width = gray.shape
-    scale = width / 250
-    template = cv2.resize(_action_template(action), None, fx=scale, fy=scale)
-    left_half = gray[height // 2 :, : round(width * 0.4)]
-    h, w = template.shape
-    if h > left_half.shape[0] or w > left_half.shape[1]:
-        return None
-    scores = cv2.matchTemplate(left_half, template, cv2.TM_CCOEFF_NORMED)
-    _, score, _, (x, y) = cv2.minMaxLoc(scores)
-    if score < 0.88:
-        return None
-    return x, height // 2 + y, w, h
+def _action_bounds(
+    gray: np.ndarray, action: str, scale: float
+) -> tuple[int, int, int, int] | None:
+    height = gray.shape[0]
+    source = _action_template(action)
+    search = gray[height // 2 :, : round(90 * scale)]
+    sigma = 1.25 * scale
+    search = cv2.GaussianBlur(search, (0, 0), sigma)
+    # Small fonts can round to a different pixel height from the menu divider.
+    for offset in (0, -1, 1, -2, 2):
+        factor = scale + offset / source.shape[0]
+        template = cv2.resize(
+            source,
+            None,
+            fx=factor,
+            fy=factor,
+            interpolation=cv2.INTER_AREA if factor < 1 else cv2.INTER_CUBIC,
+        )
+        h, w = template.shape
+        if h > search.shape[0] or w > search.shape[1]:
+            continue
+        template = cv2.GaussianBlur(template, (0, 0), sigma)
+        scores = cv2.matchTemplate(search, template, cv2.TM_CCOEFF_NORMED)
+        _, score, _, (x, y) = cv2.minMaxLoc(scores)
+        if score >= 0.88:
+            return x, height // 2 + y, w, h
+    return None
 
 
 def ocr_infobox(infobox_bgr: np.ndarray) -> InfoboxOcrResult:
@@ -80,11 +94,13 @@ def ocr_infobox(infobox_bgr: np.ndarray) -> InfoboxOcrResult:
             "", "", None, None, gray, time.perf_counter() - start, 0
         )
     divider, title_bounds = header
-    sell = _action_bounds(gray, "sell")
-    recycle = _action_bounds(gray, "recycle")
+    # The reference menu used for the command templates has a 44-pixel header.
+    scale = divider / 44
+    sell = _action_bounds(gray, "sell", scale)
+    recycle = _action_bounds(gray, "recycle", scale)
     preprocess_time = time.perf_counter() - start
     start = time.perf_counter()
-    title = _menu_title(gray, title_bounds, divider / 44)
+    title = _menu_title(gray, title_bounds, scale)
     return InfoboxOcrResult(
         title, title, sell, recycle, gray, preprocess_time, time.perf_counter() - start
     )
