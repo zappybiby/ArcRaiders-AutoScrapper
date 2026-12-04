@@ -233,13 +233,18 @@ def ocr_inventory_count(roi_bgr: np.ndarray) -> Tuple[Optional[int], str]:
         return None, ""
 
     save_debug_image("inventory_count_raw", roi_bgr)
-    gray = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2GRAY)
-    processed = cv2.resize(255 - gray, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+    # Full stashes use red digits. Filtered categories show only the used count,
+    # followed by a separate currency icon.
+    red = roi_bgr[:, :, 2]
+    columns = np.flatnonzero((red > 125).any(axis=0))
+    if not len(columns):
+        return None, ""
+    gap = max(2, round(red.shape[0] * 0.22))
+    group = np.split(columns, np.flatnonzero(np.diff(columns) > gap) + 1)[0]
+    digits = 255 - red[:, group[0] : group[-1] + 1]
+    padded = cv2.copyMakeBorder(digits, 2, 2, 4, 4, cv2.BORDER_CONSTANT, value=255)
+    processed = cv2.resize(padded, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
     save_debug_image("inventory_count_processed", processed)
     raw = read_single_line(processed, "0123456789/")
-    match = re.fullmatch(r"(\d+)\s*/\s*(\d+)", raw)
-    if match:
-        used, capacity = map(int, match.groups())
-        if used <= capacity:
-            return used, raw
-    return None, raw
+    match = re.fullmatch(r"([0-9]+)(?:/[0-9]+)?", raw)
+    return (int(match[1]) if match else None), raw
