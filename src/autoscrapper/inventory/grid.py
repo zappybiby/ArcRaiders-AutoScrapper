@@ -139,6 +139,33 @@ class Grid:
                 lattice[key] = score, det
         if not lattice:
             return cls([], roi_rect, window_width, window_height)
+        # Recover a broken outline only when the other three cells establish
+        # its row and at least two other rows establish its column.
+        for row in sorted({r for r, _ in lattice}):
+            neighbors = [det for (r, _), (_, det) in lattice.items() if r == row]
+            if len(neighbors) != cls.COLS - 1:
+                continue
+            missing = next(c for c in range(cls.COLS) if (row, c) not in lattice)
+            column = [det for (_, c), (_, det) in lattice.items() if c == missing]
+            if len(column) < 2:
+                continue
+            across = sorted(column, key=lambda det: det["x"])[len(column) // 2]
+            along = sorted(neighbors, key=lambda det: det["y"])[len(neighbors) // 2]
+            lattice[row, missing] = (
+                0,
+                {
+                    "x": across["x"],
+                    "y": along["y"],
+                    "w": across["w"],
+                    "h": along["h"],
+                    "safe_bounds": (
+                        across["safe_bounds"][0],
+                        along["safe_bounds"][1],
+                        across["safe_bounds"][2],
+                        along["safe_bounds"][3],
+                    ),
+                },
+            )
         first_row = min(row for row, _ in lattice)
         for (row, col), (_, det) in sorted(lattice.items()):
             row -= first_row

@@ -184,18 +184,18 @@ def _detect_consecutive_empty_stop_idx(
 
     window_bgr = capture_region((window_left, window_top, window_width, window_height))
 
-    prev_empty = False
+    previous_empty_index = None
     for cell in cells:
         abort_if_escape_pressed(stop_key)
         x, y, w, h = cell.safe_rect
         slot_bgr = window_bgr[y : y + h, x : x + w]
         if slot_bgr.size == 0:
-            prev_empty = False
+            previous_empty_index = None
             continue
         is_empty = is_slot_empty(slot_bgr)
-        if is_empty and prev_empty:
+        if is_empty and previous_empty_index == cell.index - 1:
             return page * cells_per_page + cell.index
-        prev_empty = is_empty
+        previous_empty_index = cell.index if is_empty else None
 
     return None
 
