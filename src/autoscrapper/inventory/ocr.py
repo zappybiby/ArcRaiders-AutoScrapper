@@ -14,6 +14,8 @@ from .debug_images import save_debug_image
 from .tesseract import read_single_line
 from .infobox import has_menu_header
 
+TITLE_CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789().- '"
+
 
 @dataclass
 class InfoboxOcrResult:
@@ -45,7 +47,7 @@ def menu_title(panel: np.ndarray) -> str:
     binary = cv2.threshold(enlarged, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1]
     padded = cv2.copyMakeBorder(binary, 8, 8, 8, 8, cv2.BORDER_CONSTANT, value=255)
     save_debug_image("menu_title", padded)
-    return read_single_line(padded, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789().- '")
+    return read_single_line(padded, TITLE_CHARACTERS)
 
 
 @cache

@@ -8,23 +8,20 @@ from ..desktop.input import (
     ACTION_DELAY,
     MOVE_DURATION,
     abort_if_escape_pressed,
-    click_absolute,
     click_window_relative,
     driver,
     move_absolute,
-    move_window_relative,
     pause_action,
     sleep_with_abort,
     timed_action,
 )
 from ..desktop.stop_key import DEFAULT_STOP_KEY
 from ..inventory.grid import Cell
-from ..inventory.layout import (
-    recycle_confirm_button_center,
-    rect_center,
-    sell_confirm_button_center,
-)
-from ..inventory.ocr import InfoboxOcrResult
+from ..desktop.window_capture import capture_region, get_active_target_window
+from ..inventory.confirmation import confirmation_target
+from ..inventory.infobox import find_infobox
+from ..inventory.layout import rect_center
+from ..inventory.ocr import InfoboxOcrResult, ocr_infobox
 from ..rules.lookup import ActionMap, Decision
 
 CELL_INFOBOX_LEFT_RIGHT_CLICK_GAP = 0.25
@@ -87,63 +84,20 @@ class ActionExecutionContext:
     post_action_delay: float
 
 
-def _perform_sell(
-    infobox_rect: Tuple[int, int, int, int],
-    action_bbox_rel: Tuple[int, int, int, int],
-    window_left: int,
-    window_top: int,
-    window_width: int,
-    window_height: int,
-    *,
-    stop_key: str = DEFAULT_STOP_KEY,
-    action_delay: float = INPUT_ACTION_DELAY,
-    item_infobox_settle_delay: float = ITEM_INFOBOX_SETTLE_DELAY,
-    post_action_delay: float = POST_SELL_RECYCLE_DELAY,
-) -> None:
-    move_duration = MOVE_DURATION * SELL_RECYCLE_SPEED_MULT
-    action_pause = action_delay * SELL_RECYCLE_SPEED_MULT
-    bx, by, bw, bh = action_bbox_rel
-    sell_bbox_win = (infobox_rect[0] + bx, infobox_rect[1] + by, bw, bh)
-    sx, sy = rect_center(sell_bbox_win)
-    move_window_relative(
-        sx,
-        sy,
-        window_left,
-        window_top,
-        duration=move_duration,
-        pause=action_pause,
-        stop_key=stop_key,
+def _active_frame(context: ActionExecutionContext):
+    if get_active_target_window() is None:
+        raise RuntimeError("Scan stopped because ARC Raiders lost focus.")
+    return capture_region(
+        (context.win_left, context.win_top, context.win_width, context.win_height)
     )
-    click_window_relative(
-        sx,
-        sy,
-        window_left,
-        window_top,
-        pause=action_pause,
-        stop_key=stop_key,
-    )
-    sleep_with_abort(item_infobox_settle_delay, stop_key=stop_key)
-
-    cx, cy = sell_confirm_button_center(
-        window_left, window_top, window_width, window_height
-    )
-    move_absolute(
-        cx,
-        cy,
-        duration=move_duration,
-        pause=action_pause,
-        stop_key=stop_key,
-    )
-    click_absolute(cx, cy, pause=action_pause, stop_key=stop_key)
-    sleep_with_abort(post_action_delay, stop_key=stop_key)
 
 
 def _apply_destructive_decision(
     *,
     decision: Decision,
-    infobox_rect: Optional[Tuple[int, int, int, int]],
-    infobox_ocr: Optional[InfoboxOcrResult],
-    action_bbox_rel: Optional[Tuple[int, int, int, int]],
+    infobox_rect,
+    infobox_ocr,
+    action_bbox_rel,
     context: ActionExecutionContext,
 ) -> str:
     if infobox_rect is None or infobox_ocr is None:
@@ -153,34 +107,34 @@ def _apply_destructive_decision(
     if not context.apply_actions:
         return f"DRY_RUN_{decision}"
 
-    if decision == "SELL":
-        _perform_sell(
-            infobox_rect,
-            action_bbox_rel,
-            context.win_left,
-            context.win_top,
-            context.win_width,
-            context.win_height,
-            stop_key=context.stop_key,
-            action_delay=context.action_delay,
-            item_infobox_settle_delay=context.item_infobox_settle_delay,
-            post_action_delay=context.post_action_delay,
+    frame = _active_frame(context)
+    if find_infobox(frame) != infobox_rect:
+        raise RuntimeError("Inventory menu moved before the action. Scan stopped.")
+    x, y, w, h = infobox_rect
+    current = ocr_infobox(frame[y : y + h, x : x + w])
+    label = current.sell_bbox if decision == "SELL" else current.recycle_bbox
+    if current.item_name != infobox_ocr.item_name or label is None:
+        raise RuntimeError(
+            "Inventory selection changed before the action. Scan stopped."
         )
-        return "SELL"
-
-    _perform_recycle(
-        infobox_rect,
-        action_bbox_rel,
-        context.win_left,
-        context.win_top,
-        context.win_width,
-        context.win_height,
-        stop_key=context.stop_key,
-        action_delay=context.action_delay,
-        item_infobox_settle_delay=context.item_infobox_settle_delay,
-        post_action_delay=context.post_action_delay,
+    bx, by = rect_center(label)
+    pause = context.action_delay * SELL_RECYCLE_SPEED_MULT
+    stop = context.stop_key
+    click_window_relative(
+        x + bx, y + by, context.win_left, context.win_top, pause=pause, stop_key=stop
     )
-    return "RECYCLE"
+    sleep_with_abort(context.item_infobox_settle_delay, stop_key=stop)
+
+    target = confirmation_target(_active_frame(context), decision, current.item_name)
+    if target is None:
+        raise RuntimeError(
+            f"Could not verify the {decision.lower()} dialog for {current.item_name}. Scan stopped."
+        )
+    click_window_relative(
+        *target, context.win_left, context.win_top, pause=pause, stop_key=stop
+    )
+    sleep_with_abort(context.post_action_delay, stop_key=stop)
+    return decision
 
 
 def resolve_action_taken(
@@ -226,57 +180,6 @@ def resolve_action_taken(
             context=context,
         )
     return "SCAN_ONLY"
-
-
-def _perform_recycle(
-    infobox_rect: Tuple[int, int, int, int],
-    action_bbox_rel: Tuple[int, int, int, int],
-    window_left: int,
-    window_top: int,
-    window_width: int,
-    window_height: int,
-    *,
-    stop_key: str = DEFAULT_STOP_KEY,
-    action_delay: float = INPUT_ACTION_DELAY,
-    item_infobox_settle_delay: float = ITEM_INFOBOX_SETTLE_DELAY,
-    post_action_delay: float = POST_SELL_RECYCLE_DELAY,
-) -> None:
-    move_duration = MOVE_DURATION * SELL_RECYCLE_SPEED_MULT
-    action_pause = action_delay * SELL_RECYCLE_SPEED_MULT
-    bx, by, bw, bh = action_bbox_rel
-    recycle_bbox_win = (infobox_rect[0] + bx, infobox_rect[1] + by, bw, bh)
-    rx, ry = rect_center(recycle_bbox_win)
-    move_window_relative(
-        rx,
-        ry,
-        window_left,
-        window_top,
-        duration=move_duration,
-        pause=action_pause,
-        stop_key=stop_key,
-    )
-    click_window_relative(
-        rx,
-        ry,
-        window_left,
-        window_top,
-        pause=action_pause,
-        stop_key=stop_key,
-    )
-    sleep_with_abort(item_infobox_settle_delay, stop_key=stop_key)
-
-    cx, cy = recycle_confirm_button_center(
-        window_left, window_top, window_width, window_height
-    )
-    move_absolute(
-        cx,
-        cy,
-        duration=move_duration,
-        pause=action_pause,
-        stop_key=stop_key,
-    )
-    click_absolute(cx, cy, pause=action_pause, stop_key=stop_key)
-    sleep_with_abort(post_action_delay, stop_key=stop_key)
 
 
 def open_cell_item_infobox(

@@ -19,10 +19,6 @@ SAFE_MOUSE_RECT_NORM = (0.1646, 0.1370, 0.0411, 0.0509)
 # Item title placement inside the infobox (relative to infobox size)
 TITLE_HEIGHT_REL = 0.18
 
-# Confirmation buttons (window-normalized rectangles)
-SELL_CONFIRM_RECT_NORM = (0.5047, 0.6941, 0.1791, 0.0531)
-RECYCLE_CONFIRM_RECT_NORM = (0.5058, 0.6274, 0.1777, 0.0544)
-
 # Inventory count ROI (window-normalized rectangle)
 # Matches the always-visible "items in stash" label near the top-left.
 INVENTORY_COUNT_RECT_NORM = (
@@ -118,64 +114,4 @@ def inventory_count_rect(
     """
     return normalized_rect_to_window(
         INVENTORY_COUNT_RECT_NORM, window_width, window_height
-    )
-
-
-def sell_confirm_button_rect(
-    window_left: int,
-    window_top: int,
-    window_width: int,
-    window_height: int,
-) -> Tuple[int, int, int, int]:
-    """
-    Absolute screen rectangle for the Sell confirmation button.
-    """
-    rel_rect = normalized_rect_to_window(
-        SELL_CONFIRM_RECT_NORM, window_width, window_height
-    )
-    return window_relative_to_screen(rel_rect, window_left, window_top)
-
-
-def recycle_confirm_button_rect(
-    window_left: int,
-    window_top: int,
-    window_width: int,
-    window_height: int,
-) -> Tuple[int, int, int, int]:
-    """
-    Absolute screen rectangle for the Recycle confirmation button.
-    """
-    rel_rect = normalized_rect_to_window(
-        RECYCLE_CONFIRM_RECT_NORM, window_width, window_height
-    )
-    return window_relative_to_screen(rel_rect, window_left, window_top)
-
-
-def sell_confirm_button_center(
-    window_left: int,
-    window_top: int,
-    window_width: int,
-    window_height: int,
-) -> Tuple[int, int]:
-    """
-    Center of the Sell confirmation button (absolute screen coords).
-    """
-    return rect_center(
-        sell_confirm_button_rect(window_left, window_top, window_width, window_height)
-    )
-
-
-def recycle_confirm_button_center(
-    window_left: int,
-    window_top: int,
-    window_width: int,
-    window_height: int,
-) -> Tuple[int, int]:
-    """
-    Center of the Recycle confirmation button (absolute screen coords).
-    """
-    return rect_center(
-        recycle_confirm_button_rect(
-            window_left, window_top, window_width, window_height
-        )
     )
