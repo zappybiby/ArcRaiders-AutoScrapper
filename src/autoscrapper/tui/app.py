@@ -22,7 +22,6 @@ from .progress import (
     launch_review_quests,
 )
 from .rules import RulesScreen
-from .rules_migration import RulesMigrationScreen
 from .scan import ScanScreen
 from .settings import (
     ResetScanSettingsScreen,
@@ -33,7 +32,6 @@ from .settings import (
 )
 from .status import build_status_panel, has_progress
 from ..scanner.warmup import start_background_warmup, warmup_status
-from ..rules.store import legacy_rules_pending
 
 MenuAction = Callable[["MenuScreen"], None]
 _SPLASH_MAX_SECONDS = 8.0
@@ -377,17 +375,8 @@ class AutoScrapperApp(App[None]):
                 raise status.error
 
     def finish_startup(self) -> None:
-        def resume(migrated: bool = True) -> None:
-            if migrated and self._start_screen == "scan":
-                self.push_screen(ScanScreen(dry_run=self._scan_dry_run))
-
-        try:
-            if legacy_rules_pending():
-                self.push_screen(RulesMigrationScreen(), resume)
-            else:
-                resume()
-        except (OSError, ValueError) as exc:
-            self.push_screen(MessageScreen(str(exc)))
+        if self._start_screen == "scan":
+            self.push_screen(ScanScreen(dry_run=self._scan_dry_run))
 
     def action_main_menu(self) -> None:
         if isinstance(self.screen, ScanScreen):

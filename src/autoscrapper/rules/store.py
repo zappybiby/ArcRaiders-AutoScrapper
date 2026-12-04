@@ -2,12 +2,11 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Optional
 
-from ..config import has_saved_progress, load_progress_settings
+from ..config import load_progress_settings
 from ..items import CUSTOM_RULES_PATH, DEFAULT_RULES_PATH
 from .generation import generate_rules_from_active
 
@@ -24,14 +23,6 @@ def using_custom_rules() -> bool:
 
 def _read(path: Path) -> object:
     return json.loads(path.read_text(encoding="utf-8"))
-
-
-def _is_overrides(raw: object) -> bool:
-    return isinstance(raw, dict) and raw.get("version") == RULES_VERSION
-
-
-def legacy_rules_pending() -> bool:
-    return CUSTOM_RULES_PATH.exists() and not _is_overrides(_read(CUSTOM_RULES_PATH))
 
 
 def _coerce_payload(raw: object) -> dict:
@@ -56,28 +47,6 @@ def normalize_action(value: str) -> Optional[str]:
     }.get(value.strip().lower())
 
 
-def _action(item: dict) -> str | None:
-    aliases = {
-        "your_call": "keep",
-        "your call": "keep",
-        "crafting material": "keep",
-        "sell_or_recycle": "sell",
-        "sell or recycle": "sell",
-    }
-    values = [item.get("action")]
-    decisions = item.get("decision")
-    if isinstance(decisions, list):
-        values.extend(decisions)
-    for raw in values:
-        if isinstance(raw, str):
-            action = raw.strip().lower()
-            if action in {"keep", "sell", "recycle"}:
-                return action
-            if action in aliases:
-                return aliases[action]
-    return None
-
-
 def rules_key(item: dict) -> str:
     item_id = str(item.get("id") or "").strip().lower()
     if item_id:
@@ -93,8 +62,8 @@ def _document() -> dict:
     if not CUSTOM_RULES_PATH.exists():
         return {"version": RULES_VERSION, "base": "default", "overrides": []}
     raw = _read(CUSTOM_RULES_PATH)
-    if not _is_overrides(raw):
-        raise ValueError("Review existing custom rules before updating them.")
+    if not isinstance(raw, dict) or raw.get("version") != RULES_VERSION:
+        raise ValueError("Unsupported custom rules format in the v2 profile.")
     if raw.get("base") not in {"default", "progress"} or not isinstance(
         raw.get("overrides"), list
     ):
@@ -104,14 +73,7 @@ def _document() -> dict:
 
 def load_base_rules(base: str | None = None) -> dict:
     if base is None:
-        if legacy_rules_pending():
-            base = (
-                "progress"
-                if has_saved_progress(load_progress_settings())
-                else "default"
-            )
-        else:
-            base = _document()["base"]
+        base = _document()["base"]
     if base == "default":
         return load_rules(DEFAULT_RULES_PATH)
     if base != "progress":
@@ -159,9 +121,6 @@ def load_rules(path: Optional[Path] = None) -> dict:
         )
     if not CUSTOM_RULES_PATH.exists():
         return load_rules(DEFAULT_RULES_PATH)
-    raw = _read(CUSTOM_RULES_PATH)
-    if not _is_overrides(raw):
-        return _coerce_payload(raw)
     doc = _document()
     return _apply_overrides(load_base_rules(doc["base"]), doc["overrides"])
 
@@ -239,8 +198,6 @@ def is_rule_overridden(item: dict) -> bool:
 
 
 def rule_override_keys() -> set[str]:
-    if legacy_rules_pending():
-        return set()
     return {rules_key(entry) for entry in _document()["overrides"]}
 
 
@@ -254,105 +211,3 @@ def use_progress_rules() -> dict:
 
 def reset_rules() -> None:
     CUSTOM_RULES_PATH.unlink(missing_ok=True)
-
-
-@dataclass(frozen=True)
-class MigrationChange:
-    key: str
-    name: str
-    before_action: str | None
-    after_action: str | None
-    item: dict
-    before_item: dict | None = None
-
-
-@dataclass(frozen=True)
-class RuleMigration:
-    base: str
-    base_payload: dict
-    legacy_payload: dict
-    changes: list[MigrationChange]
-    legacy_bytes: bytes
-
-
-def build_rule_migration(base: str | None = None) -> RuleMigration:
-    legacy_bytes = CUSTOM_RULES_PATH.read_bytes()
-    raw = json.loads(legacy_bytes)
-    if _is_overrides(raw):
-        raise ValueError("Custom rules have already been updated.")
-    legacy = _coerce_payload(raw)
-    base = base or (
-        "progress" if has_saved_progress(load_progress_settings()) else "default"
-    )
-    generated = load_base_rules(base)
-    # The scanner uses the last rule for each name in legacy files.
-    legacy_by_name = {
-        _name_key(item): item
-        for item in legacy["items"]
-        if isinstance(item, dict)
-        and isinstance(item.get("name"), str)
-        and item["name"].strip()
-        and _action(item) is not None
-    }
-    legacy_by_key = {rules_key(item): item for item in legacy_by_name.values()}
-    generated_by_name = {}
-    for item in generated["items"]:
-        name_key = _name_key(item)
-        if name_key in generated_by_name:
-            # One scanner name needs one migration choice for all its variants.
-            item = {
-                "name": item["name"],
-                "action": _action(item),
-                "analysis": item.get("analysis", []),
-            }
-        generated_by_name[name_key] = item
-    matched_names = set()
-    changes = []
-    for item in generated_by_name.values():
-        old = legacy_by_key.get(rules_key(item))
-        if old is None:
-            candidate = legacy_by_name.get(_name_key(item))
-            if candidate is not None:
-                old = candidate
-        before = _action(old) if old is not None else None
-        if old is not None:
-            matched_names.add(_name_key(old))
-        after = _action(item)
-        if before != after:
-            changes.append(
-                MigrationChange(rules_key(item), item["name"], before, after, item, old)
-            )
-    for name_key, item in legacy_by_name.items():
-        if name_key not in matched_names and _action(item) is not None:
-            # Retaining an item absent from the current dataset makes it a
-            # user-added name rule, rather than reviving an obsolete item ID.
-            custom_item = {"name": item["name"]}
-            changes.append(
-                MigrationChange(
-                    name_key, item["name"], _action(item), None, custom_item, item
-                )
-            )
-    changes.sort(key=lambda change: change.name.lower())
-    return RuleMigration(base, generated, legacy, changes, legacy_bytes)
-
-
-def complete_rule_migration(migration: RuleMigration, selected_keys: set[str]) -> None:
-    if CUSTOM_RULES_PATH.read_bytes() != migration.legacy_bytes:
-        raise ValueError("Custom rules changed. Reopen the review before applying it.")
-    backup = CUSTOM_RULES_PATH.with_suffix(".legacy.json")
-    # Never replace an earlier backup if a legacy file is restored later.
-    suffix = 1
-    while backup.exists():
-        backup = CUSTOM_RULES_PATH.with_suffix(f".legacy-{suffix}.json")
-        suffix += 1
-    backup.write_bytes(migration.legacy_bytes)
-    doc = {
-        "version": RULES_VERSION,
-        "base": migration.base,
-        "overrides": [
-            _override(change.item, change.before_action)
-            for change in migration.changes
-            if change.key in selected_keys
-        ],
-    }
-    _write_json(doc, CUSTOM_RULES_PATH)

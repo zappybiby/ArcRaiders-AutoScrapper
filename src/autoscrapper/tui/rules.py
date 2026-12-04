@@ -23,7 +23,6 @@ from ..rules.action_changes import RuleChange
 from ..rules.store import (
     active_rules_path,
     clear_rule_override,
-    legacy_rules_pending,
     load_base_rules,
     load_rules,
     normalize_action,
@@ -279,19 +278,6 @@ class RulesScreen(AppScreen):
         self._refresh_details()
         self._set_save_chip(self._last_saved_label(), state="saved")
         self.query_one("#rules-list", OptionList).focus()
-        if legacy_rules_pending():
-            from .rules_migration import RulesMigrationScreen
-
-            self.app.push_screen(RulesMigrationScreen(), self._handle_migration)
-
-    def _handle_migration(self, applied: bool) -> None:
-        if not applied:
-            self.app.pop_screen()
-            return
-        self._reload_rules()
-        self._refresh_list()
-        self._refresh_details()
-        self._set_saved_with_timestamp()
 
     def on_resize(self, _event: events.Resize) -> None:
         if not self.is_mounted:

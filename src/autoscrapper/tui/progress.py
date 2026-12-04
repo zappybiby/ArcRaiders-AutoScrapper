@@ -14,7 +14,6 @@ from ..config import has_saved_progress, load_progress_settings
 from ..rules.action_changes import collect_rule_changes
 from ..rules.store import (
     DEFAULT_RULES_PATH,
-    legacy_rules_pending,
     load_rules,
     use_progress_rules,
 )
@@ -27,7 +26,6 @@ from .common import (
     update_inline_filter,
 )
 from .rules import RulesChangesScreen
-from .rules_migration import RulesMigrationScreen
 from .quest_review import ReviewQuestsScreen
 from .progress_state import (
     HideoutModule,
@@ -600,11 +598,6 @@ class ProgressSummaryScreen(ProgressScreen):
         )
 
         try:
-            if legacy_rules_pending():
-                migration = RulesMigrationScreen(base="progress")
-                pop_progress_stack(self.app)
-                self.app.push_screen(migration)
-                return
             output = use_progress_rules()
         except (OSError, ValueError) as exc:
             self.app.push_screen(MessageScreen(str(exc)))
@@ -672,9 +665,6 @@ def launch_generate_rules(app) -> None:
         return
 
     try:
-        if legacy_rules_pending():
-            app.push_screen(RulesMigrationScreen(base="progress"))
-            return
         output = use_progress_rules()
     except (OSError, ValueError) as exc:
         app.push_screen(MessageScreen(str(exc)))

@@ -43,16 +43,16 @@ class UiSettings:
     default_rules_warning_shown: bool = False
 
 
-def _config_dir() -> Path:
+def profile_dir() -> Path:
     if os.name == "nt":
         appdata = os.environ.get("APPDATA")
         if appdata:
-            return Path(appdata) / APP_CONFIG_DIR_NAME
-    return Path.home() / f".{APP_CONFIG_DIR_NAME.lower()}"
+            return Path(appdata) / APP_CONFIG_DIR_NAME / "v2"
+    return Path.home() / f".{APP_CONFIG_DIR_NAME.lower()}" / "v2"
 
 
 def config_path() -> Path:
-    return _config_dir() / CONFIG_FILE_NAME
+    return profile_dir() / CONFIG_FILE_NAME
 
 
 def _coerce_bool(value: Any, default: bool) -> bool:

@@ -66,9 +66,9 @@ The application code lives in `src/autoscrapper/`.
 | `tui/` | The Textual interface for scanning, editing rules, and tracking progress. |
 | `rules/` | Rule generation, player overrides, and the keep, sell, or recycle decision for each item. |
 | `progress/` | Quest and workshop progress calculations. The bundled game data lives in `progress/data/`. |
-| `items/` | The bundled `items_rules.default.json`, player overrides in `items_rules.custom.json`, and legacy rule backups. |
+| `items/` | The bundled default rules in `items_rules.default.json`. |
 
-Saved quests, workshop levels, and scan settings share one file. On Windows it is `%APPDATA%\AutoScrapper\config.json`. On Linux it is `~/.autoscrapper/config.json`.
+Version 2 starts with a fresh profile in `%APPDATA%\AutoScrapper\v2\` on Windows or `~/.autoscrapper/v2/` on Linux. The profile stores quests, workshops, and scan settings in `config.json` and player overrides in `items_rules.custom.json`.
 
 ## Automated Data Updates
 
