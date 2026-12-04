@@ -8,6 +8,7 @@ from typing import Any, Iterable, List, Optional, Tuple
 from .inventory_actions import (
     ActionExecutionContext,
     SCROLL_CLICKS_PATTERN,
+    dismiss_open_menu,
     open_cell_item_infobox,
     resolve_action_taken,
     scroll_to_next_grid_at,
@@ -265,6 +266,7 @@ class _ScanRunner:
         return True
 
     def _open_cell_infobox(self, cell: Cell) -> None:
+        dismiss_open_menu(self.action_context)
         open_cell_item_infobox(
             cell,
             self.context.win_left,
@@ -576,6 +578,7 @@ class _ScanRunner:
 
         cells = self.initial_cells
         if page > 0:
+            dismiss_open_menu(self.action_context)
             clicks = next(self.scroll_sequence)
             gx, gy, gw, gh = self.context.grid_roi
             before, after = scroll_to_next_grid_at(

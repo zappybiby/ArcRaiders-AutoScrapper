@@ -197,6 +197,28 @@ def resolve_action_taken(
     return "SCAN_ONLY"
 
 
+def dismiss_open_menu(context: ActionExecutionContext) -> None:
+    """Close the previous item's menu before a navigation click can hit a command."""
+    rect = find_infobox(_active_frame(context))
+    if rect is None:
+        return
+    x, y, w, h = rect
+    # The gutter left of the stash categories has no inventory controls.
+    px, py = max(1, context.win_width // 200), context.win_height // 2
+    if x <= px < x + w and y <= py < y + h:
+        raise RuntimeError("Inventory menu covers its dismissal point. Scan stopped.")
+    click_window_relative(
+        px,
+        py,
+        context.win_left,
+        context.win_top,
+        pause=context.action_delay,
+        stop_key=context.stop_key,
+    )
+    if find_infobox(_active_frame(context)) is not None:
+        raise RuntimeError("Inventory menu remained open. Scan stopped.")
+
+
 def open_cell_item_infobox(
     cell: Cell,
     window_left: int,
