@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import cycle
 from typing import Any, Iterable, List, Optional, Tuple
 
@@ -21,7 +21,7 @@ from ..desktop.input import (
     sleep_with_abort,
 )
 from ..desktop.window_capture import capture_region
-from ..inventory.grid import Cell, Grid, is_slot_empty
+from ..inventory.grid import Cell, Grid, is_slot_empty, scroll_displacement
 from ..inventory.infobox import find_infobox
 from ..inventory.ocr import InfoboxOcrResult, ocr_infobox
 from ..rules.lookup import ActionMap, Decision, choose_decision
@@ -212,6 +212,7 @@ class _ScanRunner:
         startup_events: List[Tuple[str, str]],
     ) -> None:
         self.context = context
+        self.last_row_y = None
         self.initial_cells = initial_cells
         self.scroll_sequence = scroll_sequence
         self.config = config
@@ -576,15 +577,45 @@ class _ScanRunner:
         cells = self.initial_cells
         if page > 0:
             clicks = next(self.scroll_sequence)
-            scroll_to_next_grid_at(
+            gx, gy, gw, gh = self.context.grid_roi
+            before, after = scroll_to_next_grid_at(
                 clicks,
                 self.context.grid_center_abs,
                 self.context.safe_point_abs,
+                (self.context.win_left + gx, self.context.win_top + gy, gw, gh),
                 stop_key=self.context.stop_key,
                 pause=self.context.timing.input_action_delay,
             )
-            grid = detect_grid(self.context, self.progress_impl, self.startup_events)
-            cells = list(grid)
+            delta = scroll_displacement(before, after)
+            if delta is None or self.last_row_y is None:
+                raise RuntimeError("Could not verify scroll overlap. Scan stopped.")
+            pitch = gw / Grid.COLS
+            previous = self.last_row_y - delta
+            grid = Grid.detect(
+                after,
+                self.context.grid_roi,
+                self.context.win_width,
+                self.context.win_height,
+            )
+            cells = [c for c in grid if c.center[1] > previous + 0.5 * pitch]
+            if cells and cells[0].center[1] > previous + 1.5 * pitch:
+                raise RuntimeError(
+                    "A stash row was skipped while scrolling. Scan stopped."
+                )
+            if not cells and delta == 0:
+                self.state.stop_at_global_idx = page * self.context.cells_per_page
+                return
+        if not cells:
+            raise RuntimeError("Could not locate the next inventory row. Scan stopped.")
+        first_row = cells[0].row
+        cells = [
+            replace(
+                c, row=c.row - first_row, index=(c.row - first_row) * Grid.COLS + c.col
+            )
+            for c in cells
+            if c.row - first_row < Grid.ROWS
+        ]
+        self.last_row_y = max(c.center[1] for c in cells)
 
         self._update_stop_from_empty_detection(page=page, cells=cells)
         self._scan_cells_on_page(page=page, cells=cells)

@@ -223,14 +223,15 @@ def open_cell_item_infobox(
 def scroll_to_next_grid_at(
     clicks: int,
     grid_center_abs: Tuple[int, int],
-    safe_point_abs: Optional[Tuple[int, int]] = None,
+    safe_point_abs: Tuple[int, int],
+    grid_region: Tuple[int, int, int, int],
     *,
     stop_key: str = DEFAULT_STOP_KEY,
     pause: float = ACTION_DELAY,
     move_duration: float = SCROLL_MOVE_DURATION,
     scroll_interval: float = SCROLL_INTERVAL,
     settle_delay: float = SCROLL_SETTLE_DELAY,
-) -> None:
+):
     """
     Scroll with the cursor positioned inside the grid to ensure the carousel moves.
     Optionally park the cursor back at a safe point afterwards.
@@ -246,6 +247,7 @@ def scroll_to_next_grid_at(
     timed_action(driver.leftClick, gx, gy, stop_key=stop_key)
     pause_action(pause, stop_key=stop_key)
 
+    before = capture_region(grid_region)
     print(
         f"[scroll] vscroll clicks={scroll_clicks} interval={scroll_interval} at=({gx},{gy})",
         flush=True,
@@ -258,9 +260,9 @@ def scroll_to_next_grid_at(
     )
     sleep_with_abort(settle_delay, stop_key=stop_key)
 
-    if safe_point_abs is not None:
-        sx, sy = safe_point_abs
-        move_absolute(sx, sy, pause=pause, stop_key=stop_key)
+    sx, sy = safe_point_abs
+    move_absolute(sx, sy, pause=pause, stop_key=stop_key)
+    return before, capture_region(grid_region)
 
 
 def _cell_screen_center(

@@ -199,6 +199,41 @@ class Grid:
         return self.cell(row, col).center
 
 
+def scroll_displacement(before: np.ndarray, after: np.ndarray) -> int | None:
+    """Find the vertical movement agreed on by distinct columns of item artwork."""
+    old = cv2.cvtColor(before, cv2.COLOR_BGR2GRAY)
+    new = cv2.cvtColor(after, cv2.COLOR_BGR2GRAY)
+    if old.shape != new.shape:
+        return None
+    height, width = old.shape
+    pitch = width // GRID_COLS
+    votes = []
+    for col in range(GRID_COLS):
+        x = round((col + 0.14) * pitch)
+        strip = old[:, x : x + round(0.68 * pitch)]
+        for offset in (0.18, 0.52, 0.87):
+            y = round(offset * pitch)
+            tile = new[y : y + max(4, round(0.29 * pitch)), x : x + strip.shape[1]]
+            if tile.size == 0 or tile.std() < 10:
+                continue
+            scores = cv2.matchTemplate(strip[y:], tile, cv2.TM_CCOEFF_NORMED).ravel()
+            shift = int(scores.argmax())
+            # Repeated stacks can make the same patch match several rows.
+            peak = scores[shift]
+            scores[max(0, shift - 3) : shift + 4] = -1
+            if peak >= 0.84 and peak - scores.max() > 0.04:
+                votes.append((shift, col))
+    if not votes:
+        return None
+    groups = [
+        [(dy, c) for dy, c in votes if abs(dy - center) <= 2] for center, _ in votes
+    ]
+    best = max(groups, key=len)
+    if len(best) <= len(votes) // 2 or len({c for _, c in best}) < 2:
+        return None
+    return int(np.median([dy for dy, _ in best]))
+
+
 def _scaled_cell_size(window_width: int, window_height: int) -> int:
     """
     Scale the reference cell size to the current window.
