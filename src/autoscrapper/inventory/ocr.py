@@ -3,13 +3,16 @@ from __future__ import annotations
 import re
 import time
 from dataclasses import dataclass
-from typing import Dict, List, Literal, Optional, Tuple
+from functools import cache
+from pathlib import Path
+from typing import Optional, Tuple
 
 import cv2
 import numpy as np
 
 from .debug_images import save_debug_image
-from .tesseract import image_to_data, image_to_string, read_single_line
+from .tesseract import read_single_line
+from .infobox import has_menu_header
 
 
 @dataclass
@@ -22,18 +25,6 @@ class InfoboxOcrResult:
     preprocess_time: float
     ocr_time: float
     ocr_failed: bool = False
-
-
-def clean_ocr_text(raw: str) -> str:
-    text = " ".join(raw.split())
-    text = re.sub(r"[^-A-Za-z0-9 '()\\]+", "", text)
-    return text.strip()
-
-
-def preprocess_for_ocr(roi_bgr: np.ndarray) -> np.ndarray:
-    gray = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2GRAY)
-    _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-    return binary
 
 
 def menu_title(panel: np.ndarray) -> str:
@@ -57,136 +48,48 @@ def menu_title(panel: np.ndarray) -> str:
     return read_single_line(padded, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789().- '")
 
 
-def _extract_action_line_bbox(
-    ocr_data: Dict[str, List],
-    target: Literal["sell", "recycle"],
-) -> Optional[Tuple[int, int, int, int]]:
-    """
-    Given OCR data, return a bbox (left, top, w, h) for
-    the line containing the target action (infobox-relative coords).
-    """
-    groups: Dict[Tuple[int, int, int, int], List[int]] = {}
-    texts = ocr_data.get("text", [])
-    n = len(texts)
-    for i in range(n):
-        raw_text = texts[i] or ""
-        cleaned = re.sub(r"[^a-z]", "", raw_text.lower())
-        if not cleaned or target not in cleaned:
-            continue
-        key = (
-            int(ocr_data["page_num"][i]),
-            int(ocr_data["block_num"][i]),
-            int(ocr_data["par_num"][i]),
-            int(ocr_data["line_num"][i]),
-        )
-        groups.setdefault(key, []).append(i)
+@cache
+def _action_template(action: str) -> np.ndarray:
+    path = Path(__file__).with_name("templates") / f"{action}.png"
+    # imdecode also supports Windows installations with Unicode in the path.
+    template = cv2.imdecode(
+        np.frombuffer(path.read_bytes(), np.uint8), cv2.IMREAD_GRAYSCALE
+    )
+    if template is None:
+        raise RuntimeError(f"Could not decode menu template {path}")
+    return template
 
-    if not groups:
+
+def _action_bounds(gray: np.ndarray, action: str) -> tuple[int, int, int, int] | None:
+    height, width = gray.shape
+    scale = width / 250
+    template = cv2.resize(_action_template(action), None, fx=scale, fy=scale)
+    left_half = gray[height // 2 :, : round(width * 0.4)]
+    h, w = template.shape
+    if h > left_half.shape[0] or w > left_half.shape[1]:
         return None
-
-    def _group_score(indices: List[int]) -> float:
-        confs = []
-        for idx in indices:
-            conf_str = ocr_data["conf"][idx]
-            try:
-                confs.append(float(conf_str))
-            except Exception:
-                continue
-        return sum(confs) / len(confs) if confs else -1.0
-
-    best_key = max(groups.keys(), key=lambda k: _group_score(groups[k]))
-    indices = groups[best_key]
-    lefts = [int(ocr_data["left"][i]) for i in indices]
-    tops = [int(ocr_data["top"][i]) for i in indices]
-    rights = [int(ocr_data["left"][i]) + int(ocr_data["width"][i]) for i in indices]
-    bottoms = [int(ocr_data["top"][i]) + int(ocr_data["height"][i]) for i in indices]
-
-    x1, y1 = min(lefts), min(tops)
-    x2, y2 = max(rights), max(bottoms)
-    return x1, y1, max(1, x2 - x1), max(1, y2 - y1)
-
-
-def find_action_bbox_by_ocr(
-    infobox_bgr: np.ndarray,
-    target: Literal["sell", "recycle"],
-) -> Tuple[Optional[Tuple[int, int, int, int]], np.ndarray]:
-    """
-    Run OCR over the full infobox to locate the line containing the target
-    action. Returns (bbox, processed_image) where bbox is infobox-relative.
-    """
-    processed = preprocess_for_ocr(infobox_bgr)
-    save_debug_image(f"infobox_action_{target}_processed", processed)
-    try:
-        data = image_to_data(processed)
-    except Exception as exc:
-        print(
-            f"[vision_ocr] ocr_backend image_to_data failed for target={target}; falling back to no bbox. "
-            f"error={exc}",
-            flush=True,
-        )
-        return None, processed
-
-    bbox = _extract_action_line_bbox(data, target)
-    return bbox, processed
+    scores = cv2.matchTemplate(left_half, template, cv2.TM_CCOEFF_NORMED)
+    _, score, _, (x, y) = cv2.minMaxLoc(scores)
+    if score < 0.88:
+        return None
+    return x, height // 2 + y, w, h
 
 
 def ocr_infobox(infobox_bgr: np.ndarray) -> InfoboxOcrResult:
-    """
-    Read the menu header and locate its action labels.
-    """
-    preprocess_start = time.perf_counter()
-    save_debug_image("infobox_raw", infobox_bgr)
-    processed = preprocess_for_ocr(infobox_bgr)
-    save_debug_image("infobox_processed", processed)
-    preprocess_time = time.perf_counter() - preprocess_start
-
-    ocr_time = 0.0
-    try:
-        ocr_start = time.perf_counter()
-        raw_item_text = menu_title(infobox_bgr)
-        data = image_to_data(processed)
-        ocr_time = time.perf_counter() - ocr_start
-    except Exception as exc:
-        print(
-            f"[vision_ocr] ocr_backend image_to_data failed for full infobox; "
-            f"falling back to empty OCR result. error={exc}",
-            flush=True,
-        )
+    start = time.perf_counter()
+    gray = cv2.cvtColor(infobox_bgr, cv2.COLOR_BGR2GRAY)
+    if not has_menu_header(infobox_bgr):
         return InfoboxOcrResult(
-            item_name="",
-            raw_item_text="",
-            sell_bbox=None,
-            recycle_bbox=None,
-            processed=processed,
-            preprocess_time=preprocess_time,
-            ocr_time=ocr_time,
-            ocr_failed=True,
+            "", "", None, None, gray, time.perf_counter() - start, 0
         )
-
-    item_name = " ".join(raw_item_text.split())
-    sell_bbox = _extract_action_line_bbox(data, "sell")
-    recycle_bbox = _extract_action_line_bbox(data, "recycle")
+    sell = _action_bounds(gray, "sell")
+    recycle = _action_bounds(gray, "recycle")
+    preprocess_time = time.perf_counter() - start
+    start = time.perf_counter()
+    title = menu_title(infobox_bgr)
     return InfoboxOcrResult(
-        item_name=item_name,
-        raw_item_text=raw_item_text,
-        sell_bbox=sell_bbox,
-        recycle_bbox=recycle_bbox,
-        processed=processed,
-        preprocess_time=preprocess_time,
-        ocr_time=ocr_time,
+        title, title, sell, recycle, gray, preprocess_time, time.perf_counter() - start
     )
-
-
-def ocr_item_name(roi_bgr: np.ndarray) -> str:
-    """
-    OCR the item name from the pre-cropped title ROI.
-    """
-    if roi_bgr.size == 0:
-        return ""
-
-    processed = preprocess_for_ocr(roi_bgr)
-    raw = image_to_string(processed)
-    return clean_ocr_text(raw)
 
 
 def ocr_inventory_count(roi_bgr: np.ndarray) -> Tuple[Optional[int], str]:
