@@ -3,7 +3,7 @@
 import cv2
 import numpy as np
 
-from .ocr import TITLE_CHARACTERS
+from .ocr import confirmation_heading_matches
 from .tesseract import read_single_line
 
 
@@ -28,10 +28,7 @@ def confirmation_target(
             y + int(w * 0.035) : y + int(w * 0.13),
             x + int(w * 0.04) : x + int(w * 0.95),
         ]
-        if (
-            read_single_line(heading, TITLE_CHARACTERS)
-            != f"{action} {item_name.upper()}"
-        ):
+        if not confirmation_heading_matches(heading, f"{action} {item_name.upper()}"):
             continue
         left, top = x + w // 2, y + h
         footer = frame[top : top + round(w * 0.25), left : x + w]

@@ -31,20 +31,23 @@ class InfoboxOcrResult:
     ocr_failed: bool = False
 
 
-def _tier_spans(ink: np.ndarray, paper: float) -> Iterator[tuple[int, int, str]]:
-    """Yield isolated words made entirely of one, two, or three vertical strokes."""
-    height = ink.shape[0]
-    dark = ink < paper - (paper - float(ink.min())) / 4
+def _word_columns(dark: np.ndarray) -> list[np.ndarray]:
     columns = np.flatnonzero(dark.any(axis=0))
-    word_gap = max(2, round(0.4 * height))
-    word_breaks = np.flatnonzero(np.diff(columns) - 1 >= word_gap) + 1
-    words = np.split(columns, word_breaks)
+    word_gap = max(2, round(0.4 * dark.shape[0]))
+    return np.split(columns, np.flatnonzero(np.diff(columns) - 1 >= word_gap) + 1)
+
+
+def _tier_spans(
+    dark: np.ndarray, words: list[np.ndarray], max_bar_width: float
+) -> Iterator[tuple[int, int, str]]:
+    """Yield isolated words made entirely of one, two, or three vertical strokes."""
+    height = dark.shape[0]
     for index, word in enumerate(words):
         if not len(word) or word[-1] - word[0] + 1 > 1.4 * height:
             continue
         bars = np.split(word, np.flatnonzero(np.diff(word) > 1) + 1)
         if len(bars) <= 3 and all(
-            len(bar) <= max(2, 0.36 * height)
+            len(bar) <= max_bar_width
             and dark[:, bar].all(axis=0).any()
             and np.all(dark[:, bar].mean(axis=0) >= 0.65)
             for bar in bars
@@ -53,12 +56,17 @@ def _tier_spans(ink: np.ndarray, paper: float) -> Iterator[tuple[int, int, str]]
             end = (
                 (word[-1] + words[index + 1][0]) // 2
                 if index + 1 < len(words)
-                else ink.shape[1]
+                else dark.shape[1]
             )
             yield int(start), int(end), "I" * len(bars)
 
 
-def _menu_title(gray: np.ndarray, bounds: tuple[int, int, int, int]) -> str:
+def _read_title_line(
+    gray: np.ndarray,
+    bounds: tuple[int, int, int, int],
+    *,
+    expected_heading: str | None = None,
+) -> str:
     x, y, w, h = bounds
     pad = max(1, round(h / 4))
     left = max(0, x - pad)
@@ -72,9 +80,25 @@ def _menu_title(gray: np.ndarray, bounds: tuple[int, int, int, int]) -> str:
 
     # Tesseract can collapse III to I. Read the words on either side separately.
     ink = gray[y : y + h, x : x + w]
+    dark = ink < paper - (paper - float(ink.min())) / 4
+    printed_words = _word_columns(dark)
+    max_bar_width = max(2, 0.36 * h)
+    # Bold dialog strokes can round up to the next pixel at fractional UI scales.
+    if expected_heading is not None:
+        max_bar_width = round(max_bar_width)
+    spans = list(_tier_spans(dark, printed_words, max_bar_width))
+    if expected_heading is not None:
+        # OCR can also drop a whole tier when the strokes run together.
+        if len(printed_words) != len(expected_heading.split()):
+            return ""
+        if [tier for _, _, tier in spans] != re.findall(
+            r"\bI{1,3}\b", expected_heading
+        ):
+            return ""
     words = []
     start = 0
-    for first, last, tier in [*_tier_spans(ink, paper), (w, w, "")]:
+    spans.append((w, w, ""))
+    for first, last, tier in spans:
         if first > start:
             lo = round((x - left + start) * scale) if start else 0
             hi = round((x - left + first) * scale) if first < w else binary.shape[1]
@@ -90,6 +114,20 @@ def _menu_title(gray: np.ndarray, bounds: tuple[int, int, int, int]) -> str:
             words.append(tier)
         start = last
     return " ".join(words)
+
+
+def confirmation_heading_matches(gray: np.ndarray, expected: str) -> bool:
+    """Require the complete heading and visible strokes for each tier I, II or III."""
+    if not gray.size:
+        return False
+    _, ink = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
+    x, y, w, h = cv2.boundingRect(ink)
+    if x == 0 or y == 0 or x + w == gray.shape[1] or y + h == gray.shape[0]:
+        return False
+    title = _read_title_line(
+        cv2.bitwise_not(ink), (x, y, w, h), expected_heading=expected
+    )
+    return title == expected
 
 
 @cache
@@ -148,7 +186,7 @@ def ocr_infobox(infobox_bgr: np.ndarray) -> InfoboxOcrResult:
     recycle = _action_bounds(gray, "recycle", scale)
     preprocess_time = time.perf_counter() - start
     start = time.perf_counter()
-    words = [_menu_title(gray, bounds) for bounds in title_lines]
+    words = [_read_title_line(gray, bounds) for bounds in title_lines]
     title = " ".join(words) if all(words) else ""
     return InfoboxOcrResult(
         title, title, sell, recycle, gray, preprocess_time, time.perf_counter() - start
