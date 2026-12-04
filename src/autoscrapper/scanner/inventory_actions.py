@@ -16,7 +16,7 @@ from ..desktop.input import (
     timed_action,
 )
 from ..desktop.stop_key import DEFAULT_STOP_KEY
-from ..inventory.grid import Cell
+from ..inventory.grid import Cell, SlotReference
 from ..desktop.window_capture import capture_region, require_active_scan_window
 from ..inventory.confirmation import confirmation_target
 from ..inventory.infobox import find_infobox, visible_item_panels
@@ -83,7 +83,7 @@ class ActionExecutionContext:
     post_action_delay: float
 
 
-def _active_frame(context: ActionExecutionContext):
+def capture_active_frame(context: ActionExecutionContext):
     require_active_scan_window()
     return capture_region(
         (context.win_left, context.win_top, context.win_width, context.win_height)
@@ -96,25 +96,30 @@ def _apply_destructive_decision(
     infobox_rect,
     infobox_ocr,
     action_bbox_rel,
+    selection: SlotReference,
     context: ActionExecutionContext,
 ) -> str:
     if infobox_rect is None or infobox_ocr is None:
         return "SKIP_NO_INFOBOX"
     if action_bbox_rel is None:
         return "SKIP_NO_ACTION_BBOX"
-    if not context.apply_actions:
-        return f"DRY_RUN_{decision}"
-
-    frame = _active_frame(context)
-    if find_infobox(frame) != infobox_rect:
-        raise RuntimeError("Inventory menu moved before the action. Scan stopped.")
+    sleep_with_abort(0.05, stop_key=context.stop_key)
+    frame = capture_active_frame(context)
+    if find_infobox(frame) != infobox_rect or not selection.is_highlighted(
+        frame, infobox_rect
+    ):
+        raise RuntimeError(
+            "The target slot or menu changed before the action. Scan stopped."
+        )
     x, y, w, h = infobox_rect
     current = ocr_infobox(frame[y : y + h, x : x + w])
     label = current.sell_bbox if decision == "SELL" else current.recycle_bbox
-    if current.item_name != infobox_ocr.item_name or label is None:
+    if current.item_name != infobox_ocr.item_name or label != action_bbox_rel:
         raise RuntimeError(
             "Inventory selection changed before the action. Scan stopped."
         )
+    if not context.apply_actions:
+        return f"DRY_RUN_{decision}"
     before = stash_totals(frame)
     if before is None:
         raise RuntimeError(
@@ -123,23 +128,27 @@ def _apply_destructive_decision(
     bx, by = rect_center(label)
     pause = context.action_delay * SELL_RECYCLE_SPEED_MULT
     stop = context.stop_key
+    require_active_scan_window()
     click_window_relative(
         x + bx, y + by, context.win_left, context.win_top, pause=pause, stop_key=stop
     )
     sleep_with_abort(context.item_infobox_settle_delay, stop_key=stop)
 
-    target = confirmation_target(_active_frame(context), decision, current.item_name)
+    target = confirmation_target(
+        capture_active_frame(context), decision, current.item_name
+    )
     if target is None:
         raise RuntimeError(
             f"Could not verify the {decision.lower()} dialog for {current.item_name}. Scan stopped."
         )
+    require_active_scan_window()
     click_window_relative(
         *target, context.win_left, context.win_top, pause=pause, stop_key=stop
     )
     sleep_with_abort(context.post_action_delay, stop_key=stop)
     previous = None
     for _ in range(8):
-        after = stash_totals(_active_frame(context))
+        after = stash_totals(capture_active_frame(context))
         if after is not None and after != before and after == previous:
             if decision == "RECYCLE" or after[0] < before[0] or after[1] < before[1]:
                 return decision
@@ -159,6 +168,7 @@ def resolve_action_taken(
     infobox_ocr: Optional[InfoboxOcrResult],
     sell_bbox_rel: Optional[Tuple[int, int, int, int]],
     recycle_bbox_rel: Optional[Tuple[int, int, int, int]],
+    selection: SlotReference,
     context: ActionExecutionContext,
 ) -> str:
     if decision is None:
@@ -182,6 +192,7 @@ def resolve_action_taken(
             infobox_rect=infobox_rect,
             infobox_ocr=infobox_ocr,
             action_bbox_rel=sell_bbox_rel,
+            selection=selection,
             context=context,
         )
     if decision == "RECYCLE":
@@ -190,6 +201,7 @@ def resolve_action_taken(
             infobox_rect=infobox_rect,
             infobox_ocr=infobox_ocr,
             action_bbox_rel=recycle_bbox_rel,
+            selection=selection,
             context=context,
         )
     return "SCAN_ONLY"
@@ -200,7 +212,7 @@ def dismiss_open_menu(context: ActionExecutionContext):
     px, py = max(1, context.win_width // 200), context.win_height // 2
     if any(
         x <= px < x + w and y <= py < y + h
-        for x, y, w, h in visible_item_panels(_active_frame(context))
+        for x, y, w, h in visible_item_panels(capture_active_frame(context))
     ):
         raise RuntimeError("Inventory menu covers its dismissal point. Scan stopped.")
     require_active_scan_window()
@@ -215,7 +227,7 @@ def dismiss_open_menu(context: ActionExecutionContext):
     for attempt in range(3):
         if attempt:
             sleep_with_abort(0.05, stop_key=context.stop_key)
-        frame = _active_frame(context)
+        frame = capture_active_frame(context)
         if not visible_item_panels(frame):
             return frame
     raise RuntimeError("Inventory menu remained open. Scan stopped.")

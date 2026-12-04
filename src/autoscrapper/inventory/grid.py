@@ -73,6 +73,38 @@ class Cell:
         return self.center
 
 
+@dataclass(frozen=True)
+class SlotReference:
+    """The intended slot as it appeared with the cursor parked and the menu closed."""
+
+    cell: Cell
+    unselected: np.ndarray
+
+    @classmethod
+    def capture(cls, frame: np.ndarray, cell: Cell) -> "SlotReference":
+        x, y, w, h = cell.safe_rect
+        return cls(cell, frame[y : y + h, x : x + w].copy())
+
+    def is_highlighted(
+        self, frame: np.ndarray, menu: Tuple[int, int, int, int]
+    ) -> bool:
+        x, y, w, h = self.cell.safe_rect
+        tile = frame[y : y + h, x : x + w]
+        if not tile.size or tile.shape != self.unselected.shape:
+            return False
+        mx, my, mw, mh = menu
+        # Selected slots use the same ivory as the menu. Count newly lit tile
+        # pixels, excluding the menu and its antialiased edge over the slot.
+        paper = np.median(frame[my + 2, mx + 4 : mx + mw - 4], axis=0)
+        lit = cv2.inRange(tile, paper - 14, paper + 14)
+        brighter = cv2.subtract(tile[:, :, 0], self.unselected[:, :, 0]) > 40
+        xx, yy = max(x, mx - 4), max(y, my - 4)
+        right, bottom = min(x + w, mx + mw + 4), min(y + h, my + mh + 4)
+        if xx < right and yy < bottom:
+            lit[yy - y : bottom - y, xx - x : right - x] = 0
+        return np.count_nonzero((lit != 0) & brighter) >= 0.05 * w * h
+
+
 # ---------------------------------------------------------------------------
 # Grid helper
 # ---------------------------------------------------------------------------

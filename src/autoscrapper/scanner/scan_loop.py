@@ -8,6 +8,7 @@ from typing import Any, Iterable, List, Optional, Tuple
 from .inventory_actions import (
     ActionExecutionContext,
     SCROLL_CLICKS_PATTERN,
+    capture_active_frame,
     dismiss_open_menu,
     open_cell_item_infobox,
     resolve_action_taken,
@@ -22,7 +23,13 @@ from ..desktop.input import (
     sleep_with_abort,
 )
 from ..desktop.window_capture import capture_region
-from ..inventory.grid import Cell, Grid, is_slot_empty, scroll_displacement
+from ..inventory.grid import (
+    Cell,
+    Grid,
+    SlotReference,
+    is_slot_empty,
+    scroll_displacement,
+)
 from ..inventory.infobox import find_infobox
 from ..inventory.ocr import InfoboxOcrResult, ocr_infobox
 from ..rules.lookup import ActionMap, Decision, choose_decision
@@ -265,8 +272,8 @@ class _ScanRunner:
             self.progress_impl.set_phase("Stopping…")
         return True
 
-    def _open_cell_infobox(self, cell: Cell) -> None:
-        dismiss_open_menu(self.action_context)
+    def _open_cell_infobox(self, cell: Cell) -> SlotReference:
+        selection = SlotReference.capture(dismiss_open_menu(self.action_context), cell)
         open_cell_item_infobox(
             cell,
             self.context.win_left,
@@ -274,8 +281,11 @@ class _ScanRunner:
             stop_key=self.context.stop_key,
             hover_delay=self.context.timing.cell_hover_delay,
         )
+        return selection
 
-    def _capture_infobox_with_retries(self) -> _InfoboxCaptureResult:
+    def _capture_infobox_with_retries(
+        self, selection: SlotReference
+    ) -> _InfoboxCaptureResult:
         infobox_rect: Optional[Tuple[int, int, int, int]] = None
         window_bgr = None
         capture_time = 0.0
@@ -290,32 +300,26 @@ class _ScanRunner:
             abort_if_escape_pressed(self.context.stop_key)
 
             capture_start = time.perf_counter()
-            window_bgr = capture_region(
-                (
-                    self.context.win_left,
-                    self.context.win_top,
-                    self.context.win_width,
-                    self.context.win_height,
-                )
-            )
+            window_bgr = capture_active_frame(self.action_context)
             capture_time += time.perf_counter() - capture_start
 
             find_start = time.perf_counter()
             infobox_rect = find_infobox(window_bgr)
+            if infobox_rect is not None and not selection.is_highlighted(
+                window_bgr, infobox_rect
+            ):
+                infobox_rect = None
             find_time += time.perf_counter() - find_start
 
             if infobox_rect:
                 found_on_attempt = attempt
                 break
 
-            sleep_with_abort(
-                self.context.timing.infobox_retry_interval,
-                stop_key=self.context.stop_key,
-            )
-            pause_action(
-                self.context.timing.input_action_delay,
-                stop_key=self.context.stop_key,
-            )
+            if attempt < self.config.infobox_retries:
+                sleep_with_abort(
+                    self.context.timing.infobox_retry_interval,
+                    stop_key=self.context.stop_key,
+                )
 
         return _InfoboxCaptureResult(
             infobox_rect=infobox_rect,
@@ -329,6 +333,7 @@ class _ScanRunner:
     def _ocr_infobox_with_retries(
         self,
         capture_result: _InfoboxCaptureResult,
+        selection: SlotReference,
     ) -> _InfoboxReadResult:
         infobox_rect = capture_result.infobox_rect
         window_bgr = capture_result.window_bgr
@@ -363,23 +368,14 @@ class _ScanRunner:
                     self.context.timing.ocr_retry_interval,
                     stop_key=self.context.stop_key,
                 )
-                try:
-                    infobox_bgr = capture_region(
-                        (self.context.win_left + x, self.context.win_top + y, w, h)
-                    )
-                except Exception:
-                    window_bgr = capture_region(
-                        (
-                            self.context.win_left,
-                            self.context.win_top,
-                            self.context.win_width,
-                            self.context.win_height,
-                        )
-                    )
-                    infobox_bgr = window_bgr[y : y + h, x : x + w]
-            else:
-                infobox_bgr = window_bgr[y : y + h, x : x + w]
-
+                window_bgr = capture_active_frame(self.action_context)
+                if find_infobox(
+                    window_bgr
+                ) != infobox_rect or not selection.is_highlighted(
+                    window_bgr, infobox_rect
+                ):
+                    break
+            infobox_bgr = window_bgr[y : y + h, x : x + w]
             infobox_ocr = ocr_infobox(infobox_bgr)
             preprocess_time += infobox_ocr.preprocess_time
             ocr_time += infobox_ocr.ocr_time
@@ -400,7 +396,9 @@ class _ScanRunner:
             ocr_time=ocr_time,
         )
 
-    def _process_cell(self, *, page: int, cell: Cell) -> _CellScanResult:
+    def _process_cell(
+        self, *, page: int, cell: Cell, selection: SlotReference
+    ) -> _CellScanResult:
         if self.progress_impl is not None:
             self.progress_impl.update_activity(page=page + 1)
         global_idx = page * self.context.cells_per_page + cell.index
@@ -415,13 +413,8 @@ class _ScanRunner:
             self.context.timing.item_infobox_settle_delay,
             stop_key=self.context.stop_key,
         )
-        pause_action(
-            self.context.timing.input_action_delay,
-            stop_key=self.context.stop_key,
-        )
-
-        capture_result = self._capture_infobox_with_retries()
-        ocr_result = self._ocr_infobox_with_retries(capture_result)
+        capture_result = self._capture_infobox_with_retries(selection)
+        ocr_result = self._ocr_infobox_with_retries(capture_result, selection)
 
         decision: Optional[Decision] = None
         decision_note: Optional[str] = None
@@ -439,6 +432,7 @@ class _ScanRunner:
             infobox_ocr=ocr_result.infobox_ocr,
             sell_bbox_rel=ocr_result.sell_bbox_rel,
             recycle_bbox_rel=ocr_result.recycle_bbox_rel,
+            selection=selection,
             context=self.action_context,
         )
 
@@ -542,7 +536,6 @@ class _ScanRunner:
             return
 
         idx_in_page = 0
-        self._open_cell_infobox(cells[0])
 
         while idx_in_page < len(cells):
             cell = cells[idx_in_page]
@@ -551,23 +544,16 @@ class _ScanRunner:
             if self._should_stop_at_index(global_idx):
                 break
 
-            cell_scan = self._process_cell(page=page, cell=cell)
+            selection = self._open_cell_infobox(cell)
+            cell_scan = self._process_cell(page=page, cell=cell, selection=selection)
             self._record_processed_cell(page=page, cell=cell, cell_scan=cell_scan)
 
             destructive_action = cell_scan.action_taken in {"SELL", "RECYCLE"}
             if destructive_action:
                 # Item removed; the next item collapses into this slot. Re-open the same cell.
-                self._open_cell_infobox(cell)
                 continue
 
             idx_in_page += 1
-            if idx_in_page < len(cells):
-                next_global_idx = (
-                    page * self.context.cells_per_page + cells[idx_in_page].index
-                )
-                if self._should_stop_at_index(next_global_idx):
-                    break
-                self._open_cell_infobox(cells[idx_in_page])
 
     def _scan_single_page(self, page: int) -> None:
         self.state.pages_scanned += 1
