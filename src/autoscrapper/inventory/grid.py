@@ -113,15 +113,44 @@ class Grid:
         cells: List[Cell] = []
         roi_x, roi_y, _, _ = roi_rect
 
-        for idx, det in enumerate(detections):
+        if not detections:
+            return cls([], roi_rect, window_width, window_height)
+
+        # A clipped slot or its contents can yield several contours. Assign each
+        # contour to a physical row and column before choosing its best outline.
+        pitch = expected_size * 104 / REF_CELL_SIZE
+        centers = np.array([d["y"] + d["h"] / 2 for d in detections])
+        offsets = (centers[:, None] - centers + pitch / 2) % pitch - pitch / 2
+        anchor = int(np.argmax((np.abs(offsets) < pitch * 0.12).sum(axis=0)))
+        inliers = np.abs(offsets[:, anchor]) < pitch * 0.12
+        phase = (centers[anchor] + np.median(offsets[inliers, anchor])) % pitch
+        lattice = {}
+        for det, center in zip(detections, centers):
+            row = round((center - phase) / pitch)
+            col = int((det["x"] + det["w"] / 2) * cls.COLS / roi_rect[2])
+            if (
+                not 0 <= col < cls.COLS
+                or abs(center - phase - row * pitch) > pitch * 0.24
+            ):
+                continue
+            score = abs(det["h"] - expected_size) + abs(det["w"] - expected_size)
+            key = (row, col)
+            if key not in lattice or score < lattice[key][0]:
+                lattice[key] = score, det
+        if not lattice:
+            return cls([], roi_rect, window_width, window_height)
+        first_row = min(row for row, _ in lattice)
+        for (row, col), (_, det) in sorted(lattice.items()):
+            row -= first_row
+            idx = row * cls.COLS + col
             dx, dy, dw, dh = det["x"], det["y"], det["w"], det["h"]
             sx1, sy1, sx2, sy2 = det["safe_bounds"]
             abs_safe = (roi_x + sx1, roi_y + sy1, roi_x + sx2, roi_y + sy2)
             cells.append(
                 Cell(
                     index=idx,
-                    row=idx // cls.COLS,
-                    col=idx % cls.COLS,
+                    row=row,
+                    col=col,
                     x=roi_x + dx,
                     y=roi_y + dy,
                     width=dw,
@@ -147,7 +176,10 @@ class Grid:
         Get cell by linear index (row-major).
         index: 0..len(grid)-1
         """
-        return self._cells[index]
+        for cell in self._cells:
+            if cell.index == index:
+                return cell
+        raise IndexError(index)
 
     def cell(self, row: int, col: int) -> Cell:
         """
@@ -156,7 +188,7 @@ class Grid:
         col: 0..COLS-1
         """
         idx = row * self.COLS + col
-        return self._cells[idx]
+        return self.cell_by_index(idx)
 
     def center_by_index(self, index: int) -> Tuple[float, float]:
         """Center (cx, cy) of cell with given row-major index."""
