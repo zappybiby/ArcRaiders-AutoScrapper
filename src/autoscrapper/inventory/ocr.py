@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -30,18 +31,65 @@ class InfoboxOcrResult:
     ocr_failed: bool = False
 
 
-def _menu_title(
-    gray: np.ndarray, bounds: tuple[int, int, int, int], scale: float
-) -> str:
+def _tier_spans(ink: np.ndarray, paper: float) -> Iterator[tuple[int, int, str]]:
+    """Yield isolated words made entirely of one, two, or three vertical strokes."""
+    height = ink.shape[0]
+    dark = ink < paper - (paper - float(ink.min())) / 4
+    columns = np.flatnonzero(dark.any(axis=0))
+    word_gap = max(2, round(0.4 * height))
+    word_breaks = np.flatnonzero(np.diff(columns) - 1 >= word_gap) + 1
+    words = np.split(columns, word_breaks)
+    for index, word in enumerate(words):
+        if not len(word) or word[-1] - word[0] + 1 > 1.4 * height:
+            continue
+        bars = np.split(word, np.flatnonzero(np.diff(word) > 1) + 1)
+        if len(bars) <= 3 and all(
+            len(bar) <= max(2, 0.36 * height)
+            and dark[:, bar].all(axis=0).any()
+            and np.all(dark[:, bar].mean(axis=0) >= 0.65)
+            for bar in bars
+        ):
+            start = (words[index - 1][-1] + word[0]) // 2 if index else 0
+            end = (
+                (word[-1] + words[index + 1][0]) // 2
+                if index + 1 < len(words)
+                else ink.shape[1]
+            )
+            yield int(start), int(end), "I" * len(bars)
+
+
+def _menu_title(gray: np.ndarray, bounds: tuple[int, int, int, int]) -> str:
     x, y, w, h = bounds
+    pad = max(1, round(h / 4))
+    left = max(0, x - pad)
+    line = gray[max(0, y - pad) : y + h + pad, left : x + w + pad]
+    paper = float(np.median(line[0]))
+    cutoff = (float(line.min()) + paper) / 2
+    scale = 24 / h
+    enlarged = cv2.resize(line, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+    binary = cv2.threshold(enlarged, cutoff, 255, cv2.THRESH_BINARY)[1]
+    save_debug_image("menu_title", binary)
+
+    # Tesseract can collapse III to I. Read the words on either side separately.
     ink = gray[y : y + h, x : x + w]
-    enlarged = cv2.resize(
-        ink, None, fx=2 / scale, fy=2 / scale, interpolation=cv2.INTER_CUBIC
-    )
-    binary = cv2.threshold(enlarged, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1]
-    padded = cv2.copyMakeBorder(binary, 8, 8, 8, 8, cv2.BORDER_CONSTANT, value=255)
-    save_debug_image("menu_title", padded)
-    return read_single_line(padded, TITLE_CHARACTERS)
+    words = []
+    start = 0
+    for first, last, tier in [*_tier_spans(ink, paper), (w, w, "")]:
+        if first > start:
+            lo = round((x - left + start) * scale) if start else 0
+            hi = round((x - left + first) * scale) if first < w else binary.shape[1]
+            part = binary[:, lo:hi]
+            padded = cv2.copyMakeBorder(
+                part, 8, 8, 8, 8, cv2.BORDER_CONSTANT, value=255
+            )
+            text = read_single_line(padded, TITLE_CHARACTERS)
+            if not text:
+                return ""
+            words.append(text)
+        if tier:
+            words.append(tier)
+        start = last
+    return " ".join(words)
 
 
 @cache
@@ -100,7 +148,7 @@ def ocr_infobox(infobox_bgr: np.ndarray) -> InfoboxOcrResult:
     recycle = _action_bounds(gray, "recycle", scale)
     preprocess_time = time.perf_counter() - start
     start = time.perf_counter()
-    title = _menu_title(gray, title_bounds, scale)
+    title = _menu_title(gray, title_bounds)
     return InfoboxOcrResult(
         title, title, sell, recycle, gray, preprocess_time, time.perf_counter() - start
     )
