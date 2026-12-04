@@ -353,10 +353,7 @@ class _ScanRunner:
                 ocr_time=ocr_time,
             )
 
-        pause_action(
-            self.context.timing.input_action_delay,
-            stop_key=self.context.stop_key,
-        )
+        abort_if_escape_pressed(self.context.stop_key)
         x, y, w, h = infobox_rect
 
         for ocr_attempt in range(self.config.ocr_unreadable_retries + 1):
