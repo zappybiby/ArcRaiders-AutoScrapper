@@ -13,6 +13,7 @@ import numpy as np
 from .debug_images import save_debug_image
 from .tesseract import read_single_line
 from .infobox import has_menu_header
+from .layout import inventory_count_rect
 
 TITLE_CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789().- '"
 
@@ -117,3 +118,24 @@ def ocr_inventory_count(roi_bgr: np.ndarray) -> Tuple[Optional[int], str]:
     raw = read_single_line(processed, "0123456789/")
     match = re.fullmatch(r"([0-9]+)(?:/[0-9]+)?", raw)
     return (int(match[1]) if match else None), raw
+
+
+def stash_totals(frame: np.ndarray) -> tuple[int, int] | None:
+    """Read occupied slots and stash value to verify a completed transaction."""
+    height, width = frame.shape[:2]
+    x, y, w, h = inventory_count_rect(width, height)
+    count, _ = ocr_inventory_count(frame[y : y + h, x : x + w])
+    if count is None:
+        return None
+    red = frame[y : y + h, x : x + round(w * 3.4), 2]
+    columns = np.flatnonzero((red > 125).any(axis=0))
+    groups = np.split(
+        columns, np.flatnonzero(np.diff(columns) > max(2, round(h * 0.22))) + 1
+    )
+    if len(groups) != 3:  # count, currency icon, value
+        return None
+    amount = 255 - red[:, groups[2][0] - 2 : groups[2][-1] + 4]
+    raw = read_single_line(cv2.resize(amount, None, fx=2, fy=2), "0123456789,")
+    if not re.fullmatch(r"[0-9]{1,3}(?:,[0-9]{3})*", raw):
+        return None
+    return count, int(raw.replace(",", ""))

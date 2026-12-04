@@ -21,7 +21,7 @@ from ..desktop.window_capture import capture_region, get_active_target_window
 from ..inventory.confirmation import confirmation_target
 from ..inventory.infobox import find_infobox
 from ..inventory.layout import rect_center
-from ..inventory.ocr import InfoboxOcrResult, ocr_infobox
+from ..inventory.ocr import InfoboxOcrResult, ocr_infobox, stash_totals
 from ..rules.lookup import ActionMap, Decision
 
 CELL_INFOBOX_LEFT_RIGHT_CLICK_GAP = 0.25
@@ -117,6 +117,11 @@ def _apply_destructive_decision(
         raise RuntimeError(
             "Inventory selection changed before the action. Scan stopped."
         )
+    before = stash_totals(frame)
+    if before is None:
+        raise RuntimeError(
+            "Could not read the stash before the transaction. Scan stopped."
+        )
     bx, by = rect_center(label)
     pause = context.action_delay * SELL_RECYCLE_SPEED_MULT
     stop = context.stop_key
@@ -134,7 +139,17 @@ def _apply_destructive_decision(
         *target, context.win_left, context.win_top, pause=pause, stop_key=stop
     )
     sleep_with_abort(context.post_action_delay, stop_key=stop)
-    return decision
+    previous = None
+    for _ in range(8):
+        after = stash_totals(_active_frame(context))
+        if after is not None and after != before and after == previous:
+            if decision == "RECYCLE" or after[0] < before[0] or after[1] < before[1]:
+                return decision
+        previous = after
+        sleep_with_abort(0.1, stop_key=stop)
+    raise RuntimeError(
+        f"Could not verify the stash changed after {decision.lower()}. Scan stopped."
+    )
 
 
 def resolve_action_taken(
