@@ -1,19 +1,19 @@
-"""Qt scan display, run in its own process by the overlay controller."""
+"""Native Windows scan overlay, run in its own process by the overlay controller."""
 
 from __future__ import annotations
 
 import ctypes
 from ctypes import wintypes
+from functools import lru_cache
 import json
 import queue
 import sys
 import threading
+import time
 
+from PIL import Image, ImageDraw, ImageFont, ImageWin
 import win32con
 import win32gui
-from PySide6.QtCore import QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter
-from PySide6.QtWidgets import QApplication, QWidget
 
 COLORS = {
     "KEEP": "#86efac",
@@ -34,278 +34,274 @@ FOREGROUND = "#e5e7eb"
 SECONDARY = "#a9b7ca"
 
 
-def _font(size: int, bold: bool = False) -> QFont:
-    font = QFont()
-    font.setFamilies(["DejaVu Sans Mono", "Consolas", "monospace"])
-    font.setPixelSize(size)
-    font.setBold(bold)
-    return font
+@lru_cache(maxsize=64)
+def _font(pixels: int, bold: bool):
+    try:
+        return ImageFont.truetype("consolab.ttf" if bold else "consola.ttf", pixels)
+    except OSError:
+        return ImageFont.load_default(size=pixels)
 
 
-class OverlayWindow(QWidget):
-    """The view is independent of the Windows window-management code."""
+def _render(state: dict, width: int, height: int) -> Image.Image:
+    image = Image.new("RGB", (width, height), "#0b1220")
+    draw = ImageDraw.Draw(image)
+    scale = min(width / 640, height / 360)
+    left = (width - 640 * scale) / 2
 
-    def __init__(self) -> None:
-        super().__init__()
-        self.state: dict = {}
-        self.setWindowFlags(
-            Qt.Tool
-            | Qt.FramelessWindowHint
-            | Qt.WindowStaysOnTopHint
-            | Qt.WindowDoesNotAcceptFocus
-            | Qt.WindowTransparentForInput
+    def measure(value, size, bold=False):
+        font = _font(max(1, round(size * scale)), bold)
+        return font.getlength(value) / scale
+
+    def text(
+        value, x, y, width, height, size, *, bold=False, color=FOREGROUND, right=False
+    ):
+        value = str(value)
+        if not value or width <= 0:
+            return
+        font = _font(max(1, round(size * scale)), bold)
+        limit = width * scale
+        if font.getlength(value) > limit:
+            if font.getlength("…") > limit:
+                return
+            lo, hi = 0, len(value)
+            while lo < hi:
+                mid = (lo + hi + 1) // 2
+                if font.getlength(value[:mid] + "…") <= limit:
+                    lo = mid
+                else:
+                    hi = mid - 1
+            value = value[:lo] + "…"
+        xy = (left + (x + width if right else x) * scale, (y + height / 2) * scale)
+        draw.text(xy, value, font=font, fill=color, anchor="rm" if right else "lm")
+
+    def rule(y):
+        draw.line(
+            (left + 20 * scale, y * scale, left + 620 * scale, y * scale),
+            fill="#334155",
+            width=max(1, round(scale)),
         )
-        self.setAttribute(Qt.WA_ShowWithoutActivating)
-        self.resize(640, 360)
 
-    def update_state(self, state: dict) -> None:
-        self.state = state
-        self.update()
+    phase = state.get("phase") or "Scanning…"
+    page = state.get("page", 1)
+    suffix = f"· Page {page}"
+    if state.get("dry_run"):
+        suffix = f"· Dry run {suffix}"
+    suffix_width = measure(suffix, 24)
+    phase_width = min(measure(phase, 28, True), 580 - suffix_width)
+    text(phase, 20, 24, phase_width + 1, 42, 28, bold=True, color="#7dd3fc")
+    text(suffix, 40 + phase_width, 24, suffix_width + 1, 42, 24, color=SECONDARY)
 
-    def paintEvent(self, event) -> None:
-        painter = QPainter(self)
-        painter.fillRect(self.rect(), QColor("#0b1220"))
-        scale = min(self.width() / 640, self.height() / 360)
-        painter.translate((self.width() - 640 * scale) / 2, 0)
-        painter.scale(scale, scale)
-        painter.setRenderHint(QPainter.TextAntialiasing)
+    completed = int(state.get("completed", 0))
+    count_width = measure(str(completed), 48, True)
+    text(completed, 20, 90, count_width + 1, 66, 48, bold=True)
+    text(
+        "items processed",
+        40 + count_width,
+        90,
+        580 - count_width,
+        66,
+        32,
+        bold=True,
+    )
+    rule(164)
 
-        def text(
-            value,
-            x,
-            y,
-            width,
-            height,
-            size,
-            *,
-            bold=False,
-            color=FOREGROUND,
-            right=False,
-        ):
-            font = _font(size, bold)
-            painter.setFont(font)
-            painter.setPen(QColor(color))
-            value = QFontMetricsF(font).elidedText(str(value), Qt.ElideRight, width)
-            alignment = Qt.AlignVCenter | (Qt.AlignRight if right else Qt.AlignLeft)
-            painter.drawText(QRectF(x, y, width, height), alignment, value)
+    retrying = state.get("retrying", False)
+    text(
+        "Current item" if retrying else "Last item",
+        20,
+        175,
+        600,
+        30,
+        22,
+        color=SECONDARY,
+    )
+    outcome = "RETRYING" if retrying else state.get("outcome", "")
+    action = (
+        outcome
+        if state.get("dry_run") and outcome in {"KEEP", "RECYCLE", "SELL"}
+        else ACTIONS.get(outcome, outcome)
+    )
+    action_width = measure(action, 48, True)
+    item_width = 580 - action_width if action else 600
+    text(state.get("item") or "—", 20, 205, item_width, 56, 40, bold=True)
+    text(
+        action,
+        620 - action_width,
+        205,
+        action_width + 1,
+        56,
+        48,
+        bold=True,
+        color=COLORS.get(outcome, FOREGROUND),
+        right=True,
+    )
+    rule(269)
 
-        state = self.state
-        phase = state.get("phase") or "Scanning…"
-        page = state.get("page", 1)
-        suffix = f"· Page {page}"
-        if state.get("dry_run"):
-            suffix = f"· Dry run {suffix}"
-        suffix_width = QFontMetricsF(_font(24)).horizontalAdvance(suffix)
-        phase_width = min(
-            QFontMetricsF(_font(28, True)).horizontalAdvance(phase), 580 - suffix_width
-        )
-        text(phase, 20, 24, phase_width + 1, 42, 28, bold=True, color="#7dd3fc")
-        text(suffix, 40 + phase_width, 24, suffix_width + 1, 42, 24, color=SECONDARY)
-
-        completed = int(state.get("completed", 0))
-        count_width = QFontMetricsF(_font(48, True)).horizontalAdvance(str(completed))
-        text(completed, 20, 90, count_width + 1, 66, 48, bold=True)
-        text(
-            "items processed",
-            40 + count_width,
-            90,
-            580 - count_width,
-            66,
-            32,
-            bold=True,
-        )
-        painter.setPen(QColor("#334155"))
-        painter.drawLine(20, 164, 620, 164)
-
-        retrying = state.get("retrying", False)
-        text(
-            "Current item" if retrying else "Last item",
-            20,
-            175,
-            600,
-            30,
-            22,
-            color=SECONDARY,
-        )
-        outcome = "RETRYING" if retrying else state.get("outcome", "")
-        action = (
-            outcome
-            if state.get("dry_run") and outcome in {"KEEP", "RECYCLE", "SELL"}
-            else ACTIONS.get(outcome, outcome)
-        )
-        action_width = QFontMetricsF(_font(48, True)).horizontalAdvance(action)
-        item_width = 580 - action_width if action else 600
-        text(state.get("item") or "—", 20, 205, item_width, 56, 40, bold=True)
-        text(
-            action,
-            620 - action_width,
-            205,
-            action_width + 1,
-            56,
-            48,
-            bold=True,
-            color=COLORS.get(outcome, FOREGROUND),
-            right=True,
-        )
-        painter.setPen(QColor("#334155"))
-        painter.drawLine(20, 269, 620, 269)
-
-        counts = state.get("counts", {})
-        entries = [
-            (key, int(counts.get(key, 0)))
-            for key in ACTIONS
-            if key in {"KEEP", "RECYCLE", "SELL"} or counts.get(key, 0)
+    counts = state.get("counts", {})
+    entries = [
+        (key, int(counts.get(key, 0)))
+        for key in ACTIONS
+        if key in {"KEEP", "RECYCLE", "SELL"} or counts.get(key, 0)
+    ]
+    for size in range(24, 11, -1):
+        widths = [
+            (measure(f"{key} ", size), measure(str(count), size, True))
+            for key, count in entries
         ]
-        size = 24
-        while size > 12:
-            metrics = QFontMetricsF(_font(size))
-            bold_metrics = QFontMetricsF(_font(size, True))
-            widths = [
-                (
-                    metrics.horizontalAdvance(f"{key} ")
-                    + bold_metrics.horizontalAdvance(str(count))
-                )
-                for key, count in entries
-            ]
-            if sum(widths) + 20 * (len(entries) - 1) <= 600:
-                break
-            size -= 1
-        x = 20
-        for key, count in entries:
-            label_width = QFontMetricsF(_font(size)).horizontalAdvance(f"{key} ")
-            number_width = QFontMetricsF(_font(size, True)).horizontalAdvance(
-                str(count)
-            )
-            text(f"{key} ", x, 278, label_width + 1, 32, size, color=COLORS[key])
-            text(count, x + label_width, 278, number_width + 1, 32, size, bold=True)
-            x += label_width + number_width + 20
+        if sum(a + b for a, b in widths) + 20 * (len(entries) - 1) <= 600:
+            break
+    x = 20
+    for (key, count), (label_width, number_width) in zip(entries, widths):
+        text(f"{key} ", x, 278, label_width + 1, 32, size, color=COLORS[key])
+        text(count, x + label_width, 278, number_width + 1, 32, size, bold=True)
+        x += label_width + number_width + 20
 
-        elapsed = state.get("elapsed")
-        seconds = max(0, int(elapsed or 0))
-        minutes, seconds = divmod(seconds, 60)
-        hours, minutes = divmod(minutes, 60)
-        duration = (
-            f"{hours:02d}:{minutes:02d}:{seconds:02d}"
-            if hours
-            else f"{minutes:02d}:{seconds:02d}"
-        )
-        speed = completed / elapsed if elapsed and elapsed > 0 else 0
-        text(
-            f"{duration} elapsed · {speed:.2f} items/s",
-            20,
-            313,
-            600,
-            34,
-            26,
-            color=SECONDARY,
-        )
+    elapsed = state.get("elapsed")
+    seconds = max(0, int(elapsed or 0))
+    minutes, seconds = divmod(seconds, 60)
+    hours, minutes = divmod(minutes, 60)
+    duration = (
+        f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+        if hours
+        else f"{minutes:02d}:{seconds:02d}"
+    )
+    speed = completed / elapsed if elapsed and elapsed > 0 else 0
+    text(
+        f"{duration} elapsed · {speed:.2f} items/s",
+        20,
+        313,
+        600,
+        34,
+        26,
+        color=SECONDARY,
+    )
+    return image
 
 
-class _WindowsOverlay:
-    def __init__(self, window: OverlayWindow, target: int) -> None:
-        # Let QApplication establish its DPI awareness before PyWinCtl's imports.
-        import pywinctl as pwc
-
-        self.window = window
-        self.target = pwc.Window(target)
-        if not self.target.isAlive:
-            raise RuntimeError("Game window no longer exists")
-        self.hwnd = int(window.winId())
-
-        # Capture exclusion has no Qt or pywin32 wrapper.
-        user32 = ctypes.WinDLL("user32", use_last_error=True)
-        exclude_from_capture = user32.SetWindowDisplayAffinity
-        exclude_from_capture.argtypes = [wintypes.HWND, wintypes.DWORD]
-        exclude_from_capture.restype = wintypes.BOOL
-        if not exclude_from_capture(self.hwnd, 0x11):  # WDA_EXCLUDEFROMCAPTURE
-            raise ctypes.WinError(ctypes.get_last_error())
+class OverlayWindow:
+    def __init__(self) -> None:
+        self.bitmap: ImageWin.Dib | None = None
         self.rect: tuple[int, int, int, int] | None = None
-        self.refresh()
-
-    def position(self, rect: tuple[int, int, int, int]) -> None:
-        left, top, width, height = rect
-        overlay_width, overlay_height = width // 3, height // 3
-        # Both APIs use native coordinates; QWidget geometry uses logical pixels.
-        win32gui.SetWindowPos(
-            self.hwnd,
-            win32con.HWND_TOPMOST,
-            left + width - overlay_width,
-            top,
-            overlay_width,
-            overlay_height,
-            win32con.SWP_NOACTIVATE,
+        window_class = win32gui.WNDCLASS()
+        window_class.hInstance = win32gui.GetModuleHandle(None)
+        window_class.lpszClassName = "AutoScrapperScanOverlay"
+        window_class.lpfnWndProc = {win32con.WM_PAINT: self.paint}
+        atom = win32gui.RegisterClass(window_class)
+        styles = (
+            win32con.WS_EX_TOOLWINDOW
+            | win32con.WS_EX_NOACTIVATE
+            | win32con.WS_EX_LAYERED
+            | win32con.WS_EX_TRANSPARENT
         )
-        self.rect = rect
+        self.hwnd = win32gui.CreateWindowEx(
+            styles,
+            atom,
+            "AutoScrapper scan",
+            win32con.WS_POPUP,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            window_class.hInstance,
+            None,
+        )
 
-    def refresh(self) -> None:
-        if not self.target.isAlive:
-            self.window.close()
-            QApplication.instance().quit()
+    def paint(self, hwnd, message, wparam, lparam):
+        dc, paint = win32gui.BeginPaint(hwnd)
+        try:
+            if self.bitmap is not None:
+                self.bitmap.draw(dc, win32gui.GetClientRect(hwnd))
+        finally:
+            win32gui.EndPaint(hwnd, paint)
+        return 0
+
+    def refresh(self, target: int, state: dict, updated: bool) -> None:
+        visible = win32gui.IsWindowVisible(self.hwnd)
+        if win32gui.GetForegroundWindow() != target or win32gui.IsIconic(target):
+            if visible:
+                win32gui.ShowWindow(self.hwnd, win32con.SW_HIDE)
             return
-        if self.target.isMinimized:
-            self.window.hide()
+        rect = win32gui.GetWindowRect(target)
+        reposition = not visible or rect != self.rect
+        if not updated and not reposition:
             return
-        rect = tuple(self.target.box)
-        if rect != self.rect:
-            self.position(rect)
-        active = self.target.isActive
-        if active and not self.window.isVisible():
-            self.window.show()
-            self.position(rect)
-        elif not active and self.window.isVisible():
-            self.window.hide()
+        left, top, right, bottom = rect
+        width = max(1, (right - left) // 3)
+        height = max(1, (bottom - top) // 3)
+        self.bitmap = ImageWin.Dib(_render(state, width, height))
+        if reposition:
+            win32gui.SetWindowPos(
+                self.hwnd,
+                win32con.HWND_TOPMOST,
+                right - width,
+                top,
+                width,
+                height,
+                win32con.SWP_NOACTIVATE | win32con.SWP_SHOWWINDOW,
+            )
+            self.rect = rect
+        win32gui.InvalidateRect(self.hwnd, None, False)
+        win32gui.UpdateWindow(self.hwnd)
 
 
 def _reply(message: dict) -> None:
     print(json.dumps(message), flush=True)
 
 
+def _read_updates(messages):
+    try:
+        for line in sys.stdin:
+            messages.put(json.loads(line))
+    finally:
+        messages.put(None)
+
+
 def main() -> None:
     window = None
     try:
-        if sys.platform != "win32":
-            raise RuntimeError("The scan overlay requires Windows")
-        initial = json.loads(sys.stdin.readline())
-        app = QApplication([])
+        target = json.loads(sys.stdin.readline())["hwnd"]
+        if not win32gui.IsWindow(target):
+            raise RuntimeError("Game window no longer exists")
+
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        set_dpi = user32.SetThreadDpiAwarenessContext
+        set_dpi.argtypes = [wintypes.HANDLE]
+        set_dpi.restype = wintypes.HANDLE
+        if not set_dpi(-4):  # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+            raise ctypes.WinError(ctypes.get_last_error())
         window = OverlayWindow()
-        native = _WindowsOverlay(window, initial["hwnd"])
-        app.processEvents()
+        win32gui.SetLayeredWindowAttributes(window.hwnd, 0, 255, win32con.LWA_ALPHA)
+        exclude_from_capture = user32.SetWindowDisplayAffinity
+        exclude_from_capture.argtypes = [wintypes.HWND, wintypes.DWORD]
+        exclude_from_capture.restype = wintypes.BOOL
+        if not exclude_from_capture(window.hwnd, 0x11):  # WDA_EXCLUDEFROMCAPTURE
+            raise ctypes.WinError(ctypes.get_last_error())
+
+        state = {}
+        window.refresh(target, state, True)
         _reply({"ready": True})
-    except Exception as error:
-        if window is not None:
-            window.hide()
-        _reply({"error": str(error)})
-        return
-
-    messages: queue.SimpleQueue = queue.SimpleQueue()
-
-    def read_updates() -> None:
-        try:
-            for line in sys.stdin:
-                messages.put(json.loads(line))
-        finally:
-            messages.put(None)
-
-    def refresh() -> None:
-        try:
+        messages = queue.SimpleQueue()
+        threading.Thread(target=_read_updates, args=(messages,), daemon=True).start()
+        while (
+            not win32gui.PumpWaitingMessages()
+            and win32gui.IsWindow(target)
+            and win32gui.IsWindow(window.hwnd)
+        ):
+            updated = False
             while not messages.empty():
                 state = messages.get_nowait()
                 if state is None:
-                    window.close()
-                    app.quit()
                     return
-                window.update_state(state)
-            native.refresh()
-        except Exception as error:
-            window.hide()
-            _reply({"error": str(error)})
-            app.quit()
-
-    threading.Thread(target=read_updates, daemon=True).start()
-    timer = QTimer()
-    timer.timeout.connect(refresh)
-    timer.start(50)
-    app.exec()
+                updated = True
+            window.refresh(target, state, updated)
+            time.sleep(0.05)
+    except Exception as error:
+        _reply({"error": str(error)})
+    finally:
+        if window is not None and win32gui.IsWindow(window.hwnd):
+            win32gui.DestroyWindow(window.hwnd)
 
 
 if __name__ == "__main__":

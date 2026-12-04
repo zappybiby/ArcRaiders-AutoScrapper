@@ -8,7 +8,7 @@ import threading
 
 
 class ScanOverlay:
-    """Keep Qt's event loop in a console-free child process."""
+    """Send scan updates to the console-free Windows overlay process."""
 
     def __init__(self, hwnd: int) -> None:
         self.ready = False
