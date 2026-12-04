@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import ceil
 from typing import Optional, Tuple
 
 from ..config import ScanSettings
@@ -63,6 +64,24 @@ def capture_active_frame(context: ActionExecutionContext):
     )
 
 
+def _transaction_frames(
+    context: ActionExecutionContext,
+    settle_delay: float,
+    *,
+    interval: float,
+    attempts: int,
+):
+    # The game starts settling as soon as the click is sent. Use the overlap
+    # between the input and settle pauses for extra reads on slower frames.
+    input_pause = context.action_delay * SELL_RECYCLE_SPEED_MULT
+    sleep_with_abort(max(input_pause, settle_delay), stop_key=context.stop_key)
+    extra_reads = ceil(min(input_pause, settle_delay) / interval)
+    for attempt in range(attempts + extra_reads):
+        if attempt:
+            sleep_with_abort(interval, stop_key=context.stop_key)
+        yield capture_active_frame(context)
+
+
 def _apply_destructive_decision(
     *,
     decision: Decision,
@@ -100,7 +119,6 @@ def _apply_destructive_decision(
         )
     _, by = rect_center(label)
     menu_point = x + w * 3 // 4, y + by
-    pause = context.action_delay * SELL_RECYCLE_SPEED_MULT
     stop = context.stop_key
     require_active_scan_window()
     move_window_relative(
@@ -116,22 +134,20 @@ def _apply_destructive_decision(
             break
         sleep_with_abort(0.05, stop_key=stop)
     else:
-        raise RuntimeError(f"The {decision.lower()} row did not highlight. Scan stopped.")
+        raise RuntimeError(
+            f"The {decision.lower()} row did not highlight. Scan stopped."
+        )
     require_active_scan_window()
     click_window_relative(
-        *menu_point, context.win_left, context.win_top, pause=pause, stop_key=stop
+        *menu_point, context.win_left, context.win_top, pause=0, stop_key=stop
     )
-    sleep_with_abort(context.item_infobox_settle_delay, stop_key=stop)
-
-    for attempt in range(5):
-        if attempt:
-            sleep_with_abort(0.05, stop_key=stop)
-        target = confirmation_target(
-            capture_active_frame(context), decision, current.item_name
-        )
+    for frame in _transaction_frames(
+        context, context.item_infobox_settle_delay, interval=0.05, attempts=5
+    ):
+        target = confirmation_target(frame, decision, current.item_name)
         if target is not None:
             break
-    if target is None:
+    else:
         raise RuntimeError(
             f"Could not verify the {decision.lower()} dialog for {current.item_name}. Scan stopped."
         )
@@ -141,17 +157,17 @@ def _apply_destructive_decision(
     )
     require_active_scan_window()
     click_window_relative(
-        *target, context.win_left, context.win_top, pause=pause, stop_key=stop
+        *target, context.win_left, context.win_top, pause=0, stop_key=stop
     )
-    sleep_with_abort(context.post_action_delay, stop_key=stop)
     previous = None
-    for _ in range(8):
-        after = stash_totals(capture_active_frame(context))
+    for frame in _transaction_frames(
+        context, context.post_action_delay, interval=0.1, attempts=8
+    ):
+        after = stash_totals(frame)
         if after is not None and after != before and after == previous:
             if decision == "RECYCLE" or after[0] < before[0] or after[1] < before[1]:
                 return decision
         previous = after
-        sleep_with_abort(0.1, stop_key=stop)
     raise RuntimeError(
         f"Could not verify the stash changed after {decision.lower()}. Scan stopped."
     )
