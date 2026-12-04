@@ -9,6 +9,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Tuple
 
+import cv2
 import mss
 import numpy as np
 
@@ -269,5 +270,5 @@ def capture_region(region: Tuple[int, int, int, int]) -> np.ndarray:
 
     frame = np.asarray(shot)
     if frame.shape[2] == 4:
-        frame = frame[:, :, :3]  # drop alpha, keep BGR order
+        return cv2.cvtColor(frame, cv2.COLOR_BGRA2BGR)
     return np.ascontiguousarray(frame)
