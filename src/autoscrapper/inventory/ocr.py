@@ -36,62 +36,25 @@ def preprocess_for_ocr(roi_bgr: np.ndarray) -> np.ndarray:
     return binary
 
 
-def _extract_title_from_data(
-    ocr_data: Dict[str, List],
-    image_height: int,
-    top_fraction: float = 0.22,
-) -> Tuple[str, str]:
-    """
-    Choose the best-confidence line near the top of the infobox as the title.
-    """
-    texts = ocr_data.get("text", [])
-    if not texts:
-        return "", ""
-
-    cutoff = max(1.0, float(image_height) * top_fraction)
-    groups: Dict[Tuple[int, int, int, int], List[int]] = {}
-    n = len(texts)
-    for i in range(n):
-        raw_text = texts[i] or ""
-        cleaned = clean_ocr_text(raw_text)
-        if not cleaned:
-            continue
-
-        top = float(ocr_data["top"][i])
-        height = float(ocr_data["height"][i])
-        center_y = top + (height / 2.0)
-        if center_y > cutoff:
-            continue
-
-        key = (
-            int(ocr_data["page_num"][i]),
-            int(ocr_data["block_num"][i]),
-            int(ocr_data["par_num"][i]),
-            int(ocr_data["line_num"][i]),
-        )
-        groups.setdefault(key, []).append(i)
-
-    if not groups:
-        return "", ""
-
-    def _group_score(indices: List[int]) -> float:
-        confs = []
-        for idx in indices:
-            try:
-                confs.append(float(ocr_data["conf"][idx]))
-            except Exception:
-                continue
-        return sum(confs) / len(confs) if confs else -1.0
-
-    best_key = max(groups.keys(), key=lambda k: _group_score(groups[k]))
-    ordered_indices = sorted(groups[best_key])
-    cleaned_parts = [
-        clean_ocr_text(texts[i] or "") for i in ordered_indices if texts[i]
-    ]
-    raw_parts = [(texts[i] or "").strip() for i in ordered_indices if texts[i]]
-    cleaned = " ".join(p for p in cleaned_parts if p).strip()
-    raw = " ".join(p for p in raw_parts if p).strip()
-    return cleaned, raw
+def menu_title(panel: np.ndarray) -> str:
+    width = panel.shape[1]
+    scale = width / 250
+    top, bottom, margin = (max(1, round(n * scale)) for n in (6, 36, 7))
+    header = panel[top:bottom, margin:-margin]
+    if header.size == 0:
+        return ""
+    gray = cv2.cvtColor(header, cv2.COLOR_BGR2GRAY)
+    x, y, w, h = cv2.boundingRect((gray < 175).astype(np.uint8))
+    if not w or not h:
+        return ""
+    ink = gray[y : y + h, x : x + w]
+    enlarged = cv2.resize(
+        ink, None, fx=2 / scale, fy=2 / scale, interpolation=cv2.INTER_CUBIC
+    )
+    binary = cv2.threshold(enlarged, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1]
+    padded = cv2.copyMakeBorder(binary, 8, 8, 8, 8, cv2.BORDER_CONSTANT, value=255)
+    save_debug_image("menu_title", padded)
+    return read_single_line(padded, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789().- '")
 
 
 def _extract_action_line_bbox(
@@ -169,7 +132,7 @@ def find_action_bbox_by_ocr(
 
 def ocr_infobox(infobox_bgr: np.ndarray) -> InfoboxOcrResult:
     """
-    OCR the full infobox once to derive the title and action line positions.
+    Read the menu header and locate its action labels.
     """
     preprocess_start = time.perf_counter()
     save_debug_image("infobox_raw", infobox_bgr)
@@ -180,6 +143,7 @@ def ocr_infobox(infobox_bgr: np.ndarray) -> InfoboxOcrResult:
     ocr_time = 0.0
     try:
         ocr_start = time.perf_counter()
+        raw_item_text = menu_title(infobox_bgr)
         data = image_to_data(processed)
         ocr_time = time.perf_counter() - ocr_start
     except Exception as exc:
@@ -199,7 +163,7 @@ def ocr_infobox(infobox_bgr: np.ndarray) -> InfoboxOcrResult:
             ocr_failed=True,
         )
 
-    item_name, raw_item_text = _extract_title_from_data(data, processed.shape[0])
+    item_name = " ".join(raw_item_text.split())
     sell_bbox = _extract_action_line_bbox(data, "sell")
     recycle_bbox = _extract_action_line_bbox(data, "recycle")
     return InfoboxOcrResult(
