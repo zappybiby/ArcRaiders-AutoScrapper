@@ -4,6 +4,7 @@ import cv2
 import numpy as np
 
 from .debug_images import save_debug_image
+from .layout import stash_ui_scale
 
 
 def menu_header(gray: np.ndarray) -> tuple[int, list[tuple[int, int, int, int]]] | None:
@@ -52,9 +53,9 @@ def menu_header(gray: np.ndarray) -> tuple[int, list[tuple[int, int, int, int]]]
     return line_height, lines
 
 
-def find_infobox(frame: np.ndarray) -> tuple[int, int, int, int] | None:
+def _panel_rects(frame: np.ndarray):
     if frame.size == 0:
-        return None
+        return
     height, width = frame.shape[:2]
     preview = cv2.cvtColor(frame[::2, ::2], cv2.COLOR_BGR2GRAY)
     _, mask = cv2.threshold(preview, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
@@ -74,7 +75,21 @@ def find_infobox(frame: np.ndarray) -> tuple[int, int, int, int] | None:
             continue
         left, right = int(2 * (x + cols[0])), min(width, int(2 * (x + cols[-1] + 1)))
         top, bottom = int(2 * (y + rows[0])), min(height, int(2 * (y + rows[-1] + 1)))
-        gray = cv2.cvtColor(frame[top:bottom, left:right], cv2.COLOR_BGR2GRAY)
+        yield left, top, right - left, bottom - top
+
+
+def visible_item_panels(frame: np.ndarray):
+    """Include open cards whose title cannot be read when checking for dismissal."""
+    height, width = frame.shape[:2]
+    scale = stash_ui_scale(width, height)
+    return [
+        r for r in _panel_rects(frame) if r[2] >= 140 * scale and r[3] >= 95 * scale
+    ]
+
+
+def find_infobox(frame: np.ndarray) -> tuple[int, int, int, int] | None:
+    for left, top, w, h in _panel_rects(frame):
+        gray = cv2.cvtColor(frame[top : top + h, left : left + w], cv2.COLOR_BGR2GRAY)
         if menu_header(gray) is not None:
-            return left, top, right - left, bottom - top
+            return left, top, w, h
     return None

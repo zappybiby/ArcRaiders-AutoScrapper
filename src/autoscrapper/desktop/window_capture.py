@@ -4,7 +4,8 @@ import os
 import sys
 import threading
 import time
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Tuple
 
@@ -55,12 +56,52 @@ class WindowSnapshot:
     mon_right: int
     mon_bottom: int
     xwayland_id: int | None = None
+    window_id: int | None = None
 
+    @contextmanager
     def scan_session(self):
-        if self.xwayland_id is None:
-            return nullcontext()
         bounds = (self.win_left, self.win_top, self.win_width, self.win_height)
-        return xwayland.scan_window(self.xwayland_id, bounds)
+        session = (
+            xwayland.scan_window(self.xwayland_id, bounds)
+            if self.xwayland_id is not None
+            else nullcontext()
+        )
+        with session, _scan_target.set(self):
+            yield
+
+
+_scan_target: ContextVar[WindowSnapshot | None] = ContextVar(
+    "scan_target", default=None
+)
+
+
+def require_active_scan_window() -> None:
+    """Verify the original game client before capturing or sending mouse input."""
+    target = _scan_target.get()
+    if target is not None and target.xwayland_id is not None:
+        xwayland.check_input()
+        return
+    if target is None or target.window_id is None:
+        if get_active_target_window() is None:
+            raise RuntimeError("Scan stopped because ARC Raiders lost focus.")
+        return
+    active = pwc.getActiveWindow()
+    if active is None or active.getHandle() != target.window_id:
+        raise RuntimeError("Scan stopped because ARC Raiders lost focus.")
+    if _client_bounds(active) != (
+        target.win_left,
+        target.win_top,
+        target.win_width,
+        target.win_height,
+    ):
+        raise RuntimeError("The game window moved or changed size. Restart the scan.")
+
+
+def _client_bounds(window):
+    if sys.platform == "win32":
+        left, top, right, bottom = window.getClientFrame()
+        return left, top, right - left, bottom - top
+    return tuple(window.box)
 
 
 def get_active_target_window(target_app: str = TARGET_APP) -> pwc.Window | int | None:
@@ -116,11 +157,7 @@ def build_window_snapshot(win: pwc.Window | int) -> WindowSnapshot:
 
     # Full monitor bounds include taskbars/docks, unlike the usable work area.
     mon_left, mon_top, mon_right, mon_bottom = monitor_rect
-    if sys.platform == "win32":
-        win_left, win_top, right, bottom = win.getClientFrame()
-        win_width, win_height = right - win_left, bottom - win_top
-    else:
-        win_left, win_top, win_width, win_height = win.box
+    win_left, win_top, win_width, win_height = _client_bounds(win)
     return WindowSnapshot(
         win_left=win_left,
         win_top=win_top,
@@ -131,6 +168,7 @@ def build_window_snapshot(win: pwc.Window | int) -> WindowSnapshot:
         mon_top=mon_top,
         mon_right=mon_right,
         mon_bottom=mon_bottom,
+        window_id=win.getHandle(),
     )
 
 

@@ -17,14 +17,13 @@ from ..desktop.input import (
 )
 from ..desktop.stop_key import DEFAULT_STOP_KEY
 from ..inventory.grid import Cell
-from ..desktop.window_capture import capture_region, get_active_target_window
+from ..desktop.window_capture import capture_region, require_active_scan_window
 from ..inventory.confirmation import confirmation_target
-from ..inventory.infobox import find_infobox
+from ..inventory.infobox import find_infobox, visible_item_panels
 from ..inventory.layout import rect_center
 from ..inventory.ocr import InfoboxOcrResult, ocr_infobox, stash_totals
 from ..rules.lookup import ActionMap, Decision
 
-CELL_INFOBOX_LEFT_RIGHT_CLICK_GAP = 0.25
 SELL_RECYCLE_SPEED_MULT = (
     1.5  # extra slack vs default pacing (MOVE_DURATION/ACTION_DELAY)
 )
@@ -85,8 +84,7 @@ class ActionExecutionContext:
 
 
 def _active_frame(context: ActionExecutionContext):
-    if get_active_target_window() is None:
-        raise RuntimeError("Scan stopped because ARC Raiders lost focus.")
+    require_active_scan_window()
     return capture_region(
         (context.win_left, context.win_top, context.win_width, context.win_height)
     )
@@ -197,16 +195,15 @@ def resolve_action_taken(
     return "SCAN_ONLY"
 
 
-def dismiss_open_menu(context: ActionExecutionContext) -> None:
-    """Close the previous item's menu before a navigation click can hit a command."""
-    rect = find_infobox(_active_frame(context))
-    if rect is None:
-        return
-    x, y, w, h = rect
-    # The gutter left of the stash categories has no inventory controls.
+def dismiss_open_menu(context: ActionExecutionContext):
+    """Click the empty stash gutter and return the verified neutral frame."""
     px, py = max(1, context.win_width // 200), context.win_height // 2
-    if x <= px < x + w and y <= py < y + h:
+    if any(
+        x <= px < x + w and y <= py < y + h
+        for x, y, w, h in visible_item_panels(_active_frame(context))
+    ):
         raise RuntimeError("Inventory menu covers its dismissal point. Scan stopped.")
+    require_active_scan_window()
     click_window_relative(
         px,
         py,
@@ -215,8 +212,13 @@ def dismiss_open_menu(context: ActionExecutionContext) -> None:
         pause=context.action_delay,
         stop_key=context.stop_key,
     )
-    if find_infobox(_active_frame(context)) is not None:
-        raise RuntimeError("Inventory menu remained open. Scan stopped.")
+    for attempt in range(3):
+        if attempt:
+            sleep_with_abort(0.05, stop_key=context.stop_key)
+        frame = _active_frame(context)
+        if not visible_item_panels(frame):
+            return frame
+    raise RuntimeError("Inventory menu remained open. Scan stopped.")
 
 
 def open_cell_item_infobox(
@@ -225,21 +227,19 @@ def open_cell_item_infobox(
     window_top: int,
     *,
     stop_key: str = DEFAULT_STOP_KEY,
-    pause: float = ACTION_DELAY,
+    hover_delay: float = ScanSettings.cell_hover_delay_ms / 1000,
     move_duration: float = MOVE_DURATION,
-    left_right_click_gap: float = CELL_INFOBOX_LEFT_RIGHT_CLICK_GAP,
 ) -> None:
     """
-    Hover the cell, then left-click and right-click to open its item infobox.
+    Let the pointer settle on the cell, then open its action menu.
     """
     abort_if_escape_pressed(stop_key)
     cx, cy = _cell_screen_center(cell, window_left, window_top)
+    require_active_scan_window()
     timed_action(driver.moveTo, cx, cy, duration=move_duration, stop_key=stop_key)
-    pause_action(pause, stop_key=stop_key)
-    timed_action(driver.leftClick, cx, cy, stop_key=stop_key)
-    pause_action(left_right_click_gap, stop_key=stop_key)
+    pause_action(hover_delay, stop_key=stop_key)
+    require_active_scan_window()
     timed_action(driver.rightClick, cx, cy, stop_key=stop_key)
-    pause_action(pause, stop_key=stop_key)
 
 
 def scroll_to_next_grid_at(

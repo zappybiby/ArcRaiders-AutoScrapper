@@ -42,9 +42,7 @@ INFOBOX_RETRY_INTERVAL_MS = _DEFAULT_SCAN_SETTINGS.infobox_retry_interval_ms
 OCR_UNREADABLE_RETRIES = _DEFAULT_SCAN_SETTINGS.ocr_unreadable_retries
 OCR_RETRY_INTERVAL_MS = _DEFAULT_SCAN_SETTINGS.ocr_retry_interval_ms
 INPUT_ACTION_DELAY_MS = _DEFAULT_SCAN_SETTINGS.input_action_delay_ms
-CELL_INFOBOX_LEFT_RIGHT_CLICK_GAP_MS = (
-    _DEFAULT_SCAN_SETTINGS.cell_infobox_left_right_click_gap_ms
-)
+CELL_HOVER_DELAY_MS = _DEFAULT_SCAN_SETTINGS.cell_hover_delay_ms
 ITEM_INFOBOX_SETTLE_DELAY_MS = _DEFAULT_SCAN_SETTINGS.item_infobox_settle_delay_ms
 POST_SELL_RECYCLE_DELAY_MS = _DEFAULT_SCAN_SETTINGS.post_sell_recycle_delay_ms
 
@@ -56,7 +54,7 @@ def _validate_scan_args(
     ocr_unreadable_retries: int,
     ocr_retry_interval_ms: int,
     input_action_delay_ms: int,
-    cell_infobox_left_right_click_gap_ms: int,
+    cell_hover_delay_ms: int,
     item_infobox_settle_delay_ms: int,
     post_sell_recycle_delay_ms: int,
     pages: Optional[int],
@@ -71,8 +69,8 @@ def _validate_scan_args(
         raise ValueError("ocr_retry_interval_ms must be >= 0")
     if input_action_delay_ms < 0:
         raise ValueError("input_action_delay_ms must be >= 0")
-    if cell_infobox_left_right_click_gap_ms < 0:
-        raise ValueError("cell_infobox_left_right_click_gap_ms must be >= 0")
+    if cell_hover_delay_ms < 0:
+        raise ValueError("cell_hover_delay_ms must be >= 0")
     if item_infobox_settle_delay_ms < 0:
         raise ValueError("item_infobox_settle_delay_ms must be >= 0")
     if post_sell_recycle_delay_ms < 0:
@@ -84,7 +82,7 @@ def _validate_scan_args(
 def _build_timing_config(
     *,
     input_action_delay_ms: int,
-    cell_infobox_left_right_click_gap_ms: int,
+    cell_hover_delay_ms: int,
     item_infobox_settle_delay_ms: int,
     infobox_retry_interval_ms: int,
     post_sell_recycle_delay_ms: int,
@@ -92,7 +90,7 @@ def _build_timing_config(
 ) -> TimingConfig:
     return TimingConfig(
         input_action_delay=input_action_delay_ms / 1000.0,
-        cell_infobox_left_right_click_gap=cell_infobox_left_right_click_gap_ms / 1000.0,
+        cell_hover_delay=cell_hover_delay_ms / 1000.0,
         item_infobox_settle_delay=item_infobox_settle_delay_ms / 1000.0,
         infobox_retry_interval=infobox_retry_interval_ms / 1000.0,
         post_sell_recycle_delay=post_sell_recycle_delay_ms / 1000.0,
@@ -202,7 +200,7 @@ def scan_inventory(
     ocr_retry_interval_ms: int = OCR_RETRY_INTERVAL_MS,
     stop_key: str = DEFAULT_STOP_KEY,
     input_action_delay_ms: int = INPUT_ACTION_DELAY_MS,
-    cell_infobox_left_right_click_gap_ms: int = CELL_INFOBOX_LEFT_RIGHT_CLICK_GAP_MS,
+    cell_hover_delay_ms: int = CELL_HOVER_DELAY_MS,
     item_infobox_settle_delay_ms: int = ITEM_INFOBOX_SETTLE_DELAY_MS,
     post_sell_recycle_delay_ms: int = POST_SELL_RECYCLE_DELAY_MS,
     show_progress: bool = True,
@@ -231,7 +229,7 @@ def scan_inventory(
         ocr_unreadable_retries=ocr_unreadable_retries,
         ocr_retry_interval_ms=ocr_retry_interval_ms,
         input_action_delay_ms=input_action_delay_ms,
-        cell_infobox_left_right_click_gap_ms=cell_infobox_left_right_click_gap_ms,
+        cell_hover_delay_ms=cell_hover_delay_ms,
         item_infobox_settle_delay_ms=item_infobox_settle_delay_ms,
         post_sell_recycle_delay_ms=post_sell_recycle_delay_ms,
         pages=pages,
@@ -240,7 +238,7 @@ def scan_inventory(
     stop_key = normalize_stop_key(stop_key)
     timing = _build_timing_config(
         input_action_delay_ms=input_action_delay_ms,
-        cell_infobox_left_right_click_gap_ms=cell_infobox_left_right_click_gap_ms,
+        cell_hover_delay_ms=cell_hover_delay_ms,
         item_infobox_settle_delay_ms=item_infobox_settle_delay_ms,
         infobox_retry_interval_ms=infobox_retry_interval_ms,
         post_sell_recycle_delay_ms=post_sell_recycle_delay_ms,

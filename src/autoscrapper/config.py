@@ -22,7 +22,7 @@ class ScanSettings:
     ocr_unreadable_retries: int = 1
     ocr_retry_interval_ms: int = 50
     input_action_delay_ms: int = 100
-    cell_infobox_left_right_click_gap_ms: int = 250
+    cell_hover_delay_ms: int = 100
     item_infobox_settle_delay_ms: int = 200
     post_sell_recycle_delay_ms: int = 100
     debug_ocr: bool = False
@@ -118,9 +118,7 @@ def _from_raw_scan_settings(raw: Any) -> ScanSettings:
         "input_action_delay_ms",
         "action_delay_ms",
     )
-    cell_infobox_left_right_click_gap_ms_raw = raw.get(
-        "cell_infobox_left_right_click_gap_ms"
-    )
+    cell_hover_delay_ms_raw = raw.get("cell_hover_delay_ms")
     item_infobox_settle_delay_ms_raw = _raw_with_aliases(
         raw,
         "item_infobox_settle_delay_ms",
@@ -152,13 +150,9 @@ def _from_raw_scan_settings(raw: Any) -> ScanSettings:
     if input_action_delay_ms is None:
         input_action_delay_ms = ScanSettings.input_action_delay_ms
 
-    cell_infobox_left_right_click_gap_ms = _coerce_non_negative_int(
-        cell_infobox_left_right_click_gap_ms_raw
-    )
-    if cell_infobox_left_right_click_gap_ms is None:
-        cell_infobox_left_right_click_gap_ms = (
-            ScanSettings.cell_infobox_left_right_click_gap_ms
-        )
+    cell_hover_delay_ms = _coerce_non_negative_int(cell_hover_delay_ms_raw)
+    if cell_hover_delay_ms is None:
+        cell_hover_delay_ms = ScanSettings.cell_hover_delay_ms
 
     item_infobox_settle_delay_ms = _coerce_non_negative_int(
         item_infobox_settle_delay_ms_raw
@@ -180,7 +174,7 @@ def _from_raw_scan_settings(raw: Any) -> ScanSettings:
         ocr_unreadable_retries=ocr_unreadable_retries,
         ocr_retry_interval_ms=ocr_retry_interval_ms,
         input_action_delay_ms=input_action_delay_ms,
-        cell_infobox_left_right_click_gap_ms=cell_infobox_left_right_click_gap_ms,
+        cell_hover_delay_ms=cell_hover_delay_ms,
         item_infobox_settle_delay_ms=item_infobox_settle_delay_ms,
         post_sell_recycle_delay_ms=post_sell_recycle_delay_ms,
         debug_ocr=_coerce_bool(raw.get("debug_ocr"), False),

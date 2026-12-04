@@ -31,7 +31,7 @@ from ..rules.lookup import ActionMap, Decision, choose_decision
 @dataclass(frozen=True)
 class TimingConfig:
     input_action_delay: float
-    cell_infobox_left_right_click_gap: float
+    cell_hover_delay: float
     item_infobox_settle_delay: float
     infobox_retry_interval: float
     post_sell_recycle_delay: float
@@ -272,8 +272,7 @@ class _ScanRunner:
             self.context.win_left,
             self.context.win_top,
             stop_key=self.context.stop_key,
-            pause=self.context.timing.input_action_delay,
-            left_right_click_gap=self.context.timing.cell_infobox_left_right_click_gap,
+            hover_delay=self.context.timing.cell_hover_delay,
         )
 
     def _capture_infobox_with_retries(self) -> _InfoboxCaptureResult:

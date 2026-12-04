@@ -138,7 +138,7 @@ def run_scan(
             profile_timing=settings.profile,
             stop_key=settings.stop_key,
             input_action_delay_ms=settings.input_action_delay_ms,
-            cell_infobox_left_right_click_gap_ms=settings.cell_infobox_left_right_click_gap_ms,
+            cell_hover_delay_ms=settings.cell_hover_delay_ms,
             item_infobox_settle_delay_ms=settings.item_infobox_settle_delay_ms,
             post_sell_recycle_delay_ms=settings.post_sell_recycle_delay_ms,
             infobox_retries=settings.infobox_retries,

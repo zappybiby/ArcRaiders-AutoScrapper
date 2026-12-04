@@ -421,7 +421,7 @@ class ScanTimingScreen(ScanSettingsScreen):
     TITLE = "Scan Pacing"
     _FOCUS_ORDER = (
         "action-delay",
-        "click-gap",
+        "hover-delay",
         "item-infobox-delay",
         "post-delay",
         "save",
@@ -433,8 +433,8 @@ class ScanTimingScreen(ScanSettingsScreen):
             yield Static("Base input pause (ms)", classes="setting-label-col")
             yield Input(id="action-delay", classes="field-input")
         with HorizontalGroup(classes="setting-row"):
-            yield Static("Cell infobox L->R gap (ms)", classes="setting-label-col")
-            yield Input(id="click-gap", classes="field-input")
+            yield Static("Hover before right click (ms)", classes="setting-label-col")
+            yield Input(id="hover-delay", classes="field-input")
         with HorizontalGroup(classes="setting-row"):
             yield Static("Item infobox settle gap (ms)", classes="setting-label-col")
             yield Input(id="item-infobox-delay", classes="field-input")
@@ -447,8 +447,8 @@ class ScanTimingScreen(ScanSettingsScreen):
         self.query_one("#action-delay", Input).value = str(
             self.settings.input_action_delay_ms
         )
-        self.query_one("#click-gap", Input).value = str(
-            self.settings.cell_infobox_left_right_click_gap_ms
+        self.query_one("#hover-delay", Input).value = str(
+            self.settings.cell_hover_delay_ms
         )
         self.query_one("#item-infobox-delay", Input).value = str(
             self.settings.item_infobox_settle_delay_ms
@@ -466,12 +466,12 @@ class ScanTimingScreen(ScanSettingsScreen):
         if action_delay is None:
             return
 
-        click_gap = self._parse_int_field(
-            "#click-gap",
-            label="cell left-to-right click gap (ms)",
+        hover_delay = self._parse_int_field(
+            "#hover-delay",
+            label="hover before right click (ms)",
             min_value=0,
         )
-        if click_gap is None:
+        if hover_delay is None:
             return
 
         item_infobox_delay = self._parse_int_field(
@@ -493,7 +493,7 @@ class ScanTimingScreen(ScanSettingsScreen):
         updated = replace(
             self.settings,
             input_action_delay_ms=action_delay,
-            cell_infobox_left_right_click_gap_ms=click_gap,
+            cell_hover_delay_ms=hover_delay,
             item_infobox_settle_delay_ms=item_infobox_delay,
             post_sell_recycle_delay_ms=post_delay,
         )
