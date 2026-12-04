@@ -29,38 +29,47 @@ INVENTORY_COUNT_RECT_NORM = (
 )
 
 
+def stash_ui_scale(window_width: int, window_height: int) -> float:
+    """Scale of the stash UI relative to the reference game client."""
+    return min(window_width / REF_WIDTH, window_height / REF_HEIGHT)
+
+
 def normalized_rect_to_window(
     norm_rect: Tuple[float, float, float, float],
     window_width: int,
     window_height: int,
 ) -> Tuple[int, int, int, int]:
-    """
-    Scale a normalized rectangle (x, y, w, h in [0,1]) to window-relative pixels.
-    """
+    """Scale a normalized rectangle to window-relative pixels."""
     nx, ny, nw, nh = norm_rect
-    x = int(round(nx * window_width))
-    y = int(round(ny * window_height))
-    w = max(1, int(round(nw * window_width)))
-    h = max(1, int(round(nh * window_height)))
+    x = round(nx * window_width)
+    y = round(ny * window_height)
+    w = max(1, round(nw * window_width))
+    h = max(1, round(nh * window_height))
     return x, y, w, h
+
+
+def _stash_rect(
+    norm_rect: Tuple[float, float, float, float], window_width: int, window_height: int
+) -> Tuple[int, int, int, int]:
+    """The stash UI is horizontally centered and anchored to the top of the client."""
+    scale = stash_ui_scale(window_width, window_height)
+    width, height = round(REF_WIDTH * scale), round(REF_HEIGHT * scale)
+    x, y, w, h = normalized_rect_to_window(norm_rect, width, height)
+    return (window_width - width) // 2 + x, y, w, h
 
 
 def inventory_roi_rect(
     window_width: int, window_height: int
 ) -> Tuple[int, int, int, int]:
-    """
-    Window-relative rectangle for the inventory grid ROI.
-    """
-    return normalized_rect_to_window(GRID_ROI_NORM, window_width, window_height)
+    """Locate the stash grid in the game client."""
+    return _stash_rect(GRID_ROI_NORM, window_width, window_height)
 
 
 def safe_mouse_point(window_width: int, window_height: int) -> Tuple[int, int]:
     """
     Window-relative point to park the mouse while detecting cells.
     """
-    sx, sy, sw, sh = normalized_rect_to_window(
-        SAFE_MOUSE_RECT_NORM, window_width, window_height
-    )
+    sx, sy, sw, sh = _stash_rect(SAFE_MOUSE_RECT_NORM, window_width, window_height)
     return sx + sw // 2, sy + sh // 2
 
 
@@ -112,6 +121,4 @@ def inventory_count_rect(
     """
     Window-relative rectangle for the always-visible inventory count label.
     """
-    return normalized_rect_to_window(
-        INVENTORY_COUNT_RECT_NORM, window_width, window_height
-    )
+    return _stash_rect(INVENTORY_COUNT_RECT_NORM, window_width, window_height)

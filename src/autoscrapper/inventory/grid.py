@@ -12,7 +12,7 @@ from typing import Iterator, List, Tuple
 import cv2
 import numpy as np
 
-from .layout import GRID_COLS, GRID_ROWS, REF_WIDTH, REF_HEIGHT
+from .layout import GRID_COLS, GRID_ROWS, stash_ui_scale
 
 # Approximate cell size (square) at reference resolution
 REF_CELL_SIZE = 95
@@ -265,9 +265,7 @@ def _scaled_cell_size(window_width: int, window_height: int) -> int:
     """
     Scale the reference cell size to the current window.
     """
-    scale_x = window_width / REF_WIDTH
-    scale_y = window_height / REF_HEIGHT
-    scale = (scale_x + scale_y) / 2.0
+    scale = stash_ui_scale(window_width, window_height)
     return max(1, int(round(REF_CELL_SIZE * scale)))
 
 

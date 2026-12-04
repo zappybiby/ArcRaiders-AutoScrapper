@@ -116,7 +116,11 @@ def build_window_snapshot(win: pwc.Window | int) -> WindowSnapshot:
 
     # Full monitor bounds include taskbars/docks, unlike the usable work area.
     mon_left, mon_top, mon_right, mon_bottom = monitor_rect
-    win_left, win_top, win_width, win_height = win.box
+    if sys.platform == "win32":
+        win_left, win_top, right, bottom = win.getClientFrame()
+        win_width, win_height = right - win_left, bottom - win_top
+    else:
+        win_left, win_top, win_width, win_height = win.box
     return WindowSnapshot(
         win_left=win_left,
         win_top=win_top,
