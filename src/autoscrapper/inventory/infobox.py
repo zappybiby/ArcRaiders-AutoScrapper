@@ -57,7 +57,8 @@ def _panel_rects(frame: np.ndarray):
     if frame.size == 0:
         return
     height, width = frame.shape[:2]
-    preview = cv2.cvtColor(frame[::2, ::2], cv2.COLOR_BGR2GRAY)
+    # Sampling after conversion avoids packing a strided three-channel image.
+    preview = np.ascontiguousarray(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)[::2, ::2])
     _, mask = cv2.threshold(preview, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
     save_debug_image("menu_mask", mask)
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
