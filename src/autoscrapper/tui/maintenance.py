@@ -6,7 +6,7 @@ from textual.widgets import Button, Footer, Static
 
 from .common import AppScreen, MessageScreen
 from ..config import ProgressSettings, save_progress_settings
-from ..items.rules_store import reset_rules
+from ..rules.store import reset_rules
 
 
 class ResetProgressScreen(AppScreen):

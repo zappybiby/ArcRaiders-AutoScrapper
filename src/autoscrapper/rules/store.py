@@ -8,10 +8,9 @@ from tempfile import NamedTemporaryFile
 from typing import Optional
 
 from ..config import has_saved_progress, load_progress_settings
-from ..progress.rules_generator import generate_rules_from_active
+from ..items import CUSTOM_RULES_PATH, DEFAULT_RULES_PATH
+from .generation import generate_rules_from_active
 
-DEFAULT_RULES_PATH = Path(__file__).with_name("items_rules.default.json")
-CUSTOM_RULES_PATH = Path(__file__).with_name("items_rules.custom.json")
 RULES_VERSION = 2
 
 

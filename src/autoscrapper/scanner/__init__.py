@@ -4,14 +4,14 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .engine import scan_inventory
-    from .types import ScanStats
+    from .results import ScanStats
 
 __all__ = ["ScanStats", "scan_inventory"]
 
 
 def __getattr__(name: str):
     if name == "ScanStats":
-        from .types import ScanStats as _scan_stats
+        from .results import ScanStats as _scan_stats
 
         return _scan_stats
     if name == "scan_inventory":

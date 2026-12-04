@@ -168,3 +168,12 @@ def update_inline_filter(event: events.Key, text: str) -> tuple[str, bool]:
         return (text + character, True)
 
     return (text, False)
+
+
+class ProgressScreen(AppScreen):
+    BINDINGS = [*AppScreen.BINDINGS]
+
+
+def pop_progress_stack(app) -> None:
+    while isinstance(app.screen, ProgressScreen):
+        app.pop_screen()

@@ -8,7 +8,7 @@ from textual.containers import Horizontal
 from textual.screen import Screen
 from textual.widgets import Button, Footer, Input, SelectionList, Static
 
-from ..items.rules_store import build_rule_migration, complete_rule_migration
+from ..rules.store import build_rule_migration, complete_rule_migration
 from .common import MessageScreen, RuleSelectionList, rule_columns
 
 

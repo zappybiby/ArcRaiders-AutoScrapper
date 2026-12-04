@@ -10,10 +10,14 @@ from textual.containers import Horizontal
 from textual.widgets import Button, Footer, Input, OptionList, Static
 from textual.widgets.option_list import Option
 
-from ...config import ProgressSettings
-from ..common import MessageScreen, StripedOptionList, update_inline_filter
-from .base import ProgressScreen
-from .state import QuestEntry, normalize_quest_value, persist_progress_settings
+from ..config import ProgressSettings
+from .common import (
+    MessageScreen,
+    ProgressScreen,
+    StripedOptionList,
+    update_inline_filter,
+)
+from .progress_state import QuestEntry, filter_quest_entries, persist_progress_settings
 
 
 class ReviewQuestsScreen(ProgressScreen):
@@ -126,44 +130,10 @@ class ReviewQuestsScreen(ProgressScreen):
         self._refresh()
         self.query_one("#review-list", OptionList).focus()
 
-    def _sorted_entries(self) -> List[QuestEntry]:
-        entries = list(self.quest_entries)
-        if self.sort_mode == "trader":
-            entries.sort(
-                key=lambda entry: (
-                    normalize_quest_value(entry.trader),
-                    normalize_quest_value(entry.name),
-                    entry.sort_order,
-                )
-            )
-            return entries
-        entries.sort(
-            key=lambda entry: (
-                normalize_quest_value(entry.name),
-                normalize_quest_value(entry.trader),
-                entry.sort_order,
-            )
-        )
-        return entries
-
     def _visible_entries(self) -> List[QuestEntry]:
-        entries = self._sorted_entries()
-        if not self.search_query:
-            return entries
-        normalized = normalize_quest_value(self.search_query)
-        if not normalized:
-            return entries
-        matches: List[QuestEntry] = []
-        for entry in entries:
-            name_norm = normalize_quest_value(entry.name)
-            trader_norm = normalize_quest_value(entry.trader)
-            if (
-                normalized in name_norm
-                or normalized in trader_norm
-                or normalized == entry.id
-            ):
-                matches.append(entry)
-        return matches
+        return filter_quest_entries(
+            self.quest_entries, self.sort_mode, self.search_query
+        )
 
     def _status_label(self, entry: QuestEntry) -> Text:
         if entry.id in self.completed:

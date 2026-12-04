@@ -13,8 +13,7 @@ from typing import Dict, List, Optional
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from .data_loader import DATA_DIR
-from .quest_overrides import apply_quest_overrides
+from autoscrapper.progress.catalog import DATA_DIR, apply_quest_overrides
 
 METAFORGE_APP_URL = "https://metaforge.app/arc-raiders"
 METAFORGE_API_BASE = "https://metaforge.app/api/arc-raiders"

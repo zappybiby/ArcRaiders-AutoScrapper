@@ -5,26 +5,47 @@ from collections import Counter, deque
 from datetime import datetime, timedelta
 from typing import Optional
 
-from .outcomes import _outcome_style
-from .rich_support import (
-    Align,
-    BarColumn,
-    Console,
-    Group,
-    Live,
-    Panel,
-    Progress,
-    ProgressColumn,
-    SpinnerColumn,
-    Table,
-    Task,
-    TaskProgressColumn,
-    Text,
-    TextColumn,
-    TimeElapsedColumn,
-    TimeRemainingColumn,
-    box,
-)
+from .results import _outcome_style
+from .progress import ScanProgress
+
+try:
+    from rich import box
+    from rich.align import Align
+    from rich.console import Console, Group
+    from rich.live import Live
+    from rich.panel import Panel
+    from rich.progress import (
+        BarColumn,
+        Progress,
+        ProgressColumn,
+        SpinnerColumn,
+        Task,
+        TaskProgressColumn,
+        TextColumn,
+        TimeElapsedColumn,
+        TimeRemainingColumn,
+    )
+    from rich.table import Table
+    from rich.text import Text
+except ImportError:  # pragma: no cover - optional dependency
+    Align = None
+    Console = None
+    Group = None
+    Live = None
+    Panel = None
+    BarColumn = None
+    Progress = None
+    ProgressColumn = None
+    SpinnerColumn = None
+    Task = None
+    TaskProgressColumn = None
+    TextColumn = None
+    TimeElapsedColumn = None
+    TimeRemainingColumn = None
+    Table = None
+    Text = None
+    box = None
+
 
 # ---------------------------------------------------------------------------
 # Live scan UI
@@ -299,3 +320,43 @@ class _ScanLiveUI:
             self.progress,
             bottom,
         )
+
+
+class RichScanProgress(ScanProgress):
+    def __init__(self) -> None:
+        if Console is None:
+            raise RuntimeError("Rich is required for the live scan UI.")
+        self._ui = _ScanLiveUI()
+
+    def start(self) -> None:
+        self._ui.start()
+
+    def stop(self) -> None:
+        self._ui.stop()
+
+    def set_total(self, total: Optional[int]) -> None:
+        self._ui.set_total(total)
+
+    def set_phase(self, phase: str) -> None:
+        self._ui.set_phase(phase)
+
+    def set_mode(self, mode_label: str) -> None:
+        self._ui.mode_label = mode_label
+        self._ui.refresh()
+
+    def set_stash_label(self, stash_label: str) -> None:
+        self._ui.stash_label = stash_label
+        self._ui.refresh()
+
+    def set_pages_label(self, pages_label: str) -> None:
+        self._ui.pages_label = pages_label
+        self._ui.refresh()
+
+    def start_timer(self) -> None:
+        self._ui.start_timer()
+
+    def add_event(self, message: str, *, style: str = "dim") -> None:
+        self._ui.add_event(message, style=style)
+
+    def update_item(self, current_label: str, item_label: str, outcome: str) -> None:
+        self._ui.update_item(current_label, item_label, outcome)

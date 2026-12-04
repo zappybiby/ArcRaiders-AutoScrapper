@@ -54,6 +54,22 @@ How AutoScrapper Works:
 Linux notes:
 - Default target window title is `Arc Raiders`. Override with `AUTOSCRAPPER_TARGET_APP` if needed.
 
+## Project layout
+
+The application code lives in `src/autoscrapper/`.
+
+| Directory | Contents |
+| --- | --- |
+| `desktop/` | Window capture, keyboard, and mouse input. Files starting with `windows_` handle Windows input and the overlay. Files starting with `linux_` handle Linux input and XWayland. |
+| `inventory/` | Shared screen coordinates, grid and infobox detection, and OCR. |
+| `scanner/` | The scan loop and the in-game actions that open, sell, or recycle items. |
+| `tui/` | The Textual interface for scanning, editing rules, and tracking progress. |
+| `rules/` | Rule generation, player overrides, and the keep, sell, or recycle decision for each item. |
+| `progress/` | Quest and workshop progress calculations. The bundled game data lives in `progress/data/`. |
+| `items/` | The bundled `items_rules.default.json`, player overrides in `items_rules.custom.json`, and legacy rule backups. |
+
+Saved quests, workshop levels, and scan settings share one file. On Windows it is `%APPDATA%\AutoScrapper\config.json`. On Linux it is `~/.autoscrapper/config.json`.
+
 ## Automated Data Updates
 
 This repo includes a scheduled GitHub Action that refreshes game data and default rules daily.

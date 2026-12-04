@@ -19,8 +19,8 @@ from .common import (
     rule_columns,
     update_inline_filter,
 )
-from ..items.rules_diff import RuleChange
-from ..items.rules_store import (
+from ..rules.action_changes import RuleChange
+from ..rules.store import (
     active_rules_path,
     clear_rule_override,
     legacy_rules_pending,

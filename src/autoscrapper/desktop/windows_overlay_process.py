@@ -16,7 +16,7 @@ class ScanOverlay:
         self._closed = threading.Event()
         self._updates: queue.Queue[dict] = queue.Queue(maxsize=1)
         self._process = subprocess.Popen(
-            [sys.executable, "-m", "autoscrapper.overlay_window"],
+            [sys.executable, "-m", "autoscrapper.desktop.windows_overlay_window"],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,

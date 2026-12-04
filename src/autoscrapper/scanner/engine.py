@@ -6,36 +6,30 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-from .progress import RichScanProgress, ScanProgress
-from .rich_support import Console
-from .scan_loop import ScanContext, TimingConfig, detect_grid, scan_pages
-from .types import ScanStats
 from ..config import ScanSettings
-from ..core.item_actions import (
-    ActionMap,
-    ITEM_RULES_PATH,
-    ItemActionResult,
-    load_item_actions,
+from ..desktop.input import abort_if_escape_pressed, move_absolute, pause_action
+from ..desktop.stop_key import DEFAULT_STOP_KEY, normalize_stop_key
+from ..desktop.window_capture import (
+    WINDOW_TIMEOUT,
+    WindowSnapshot,
+    build_window_snapshot,
+    capture_region,
+    wait_for_target_window,
 )
-from ..interaction.inventory_grid import (
-    Grid,
+from ..inventory.grid import Grid
+from ..inventory.layout import (
     grid_center_point,
+    inventory_count_rect,
     inventory_roi_rect,
     safe_mouse_point,
 )
-from ..interaction.keybinds import DEFAULT_STOP_KEY, normalize_stop_key
-from ..interaction.ui_windows import (
-    WindowSnapshot,
-    WINDOW_TIMEOUT,
-    abort_if_escape_pressed,
-    build_window_snapshot,
-    capture_region,
-    move_absolute,
-    pause_action,
-    wait_for_target_window,
-)
-from ..ocr.inventory_vision import inventory_count_rect, ocr_inventory_count
-from ..ocr.tesseract import initialize_ocr
+from ..inventory.ocr import ocr_inventory_count
+from ..inventory.tesseract import initialize_ocr
+from ..items import DEFAULT_RULES_PATH
+from ..rules.lookup import ActionMap, load_item_actions
+from .progress import ScanProgress
+from .results import ItemActionResult, ScanStats
+from .scan_loop import ScanContext, TimingConfig, detect_grid, scan_pages
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -112,9 +106,11 @@ def _build_progress_impl(
 ) -> Optional[ScanProgress]:
     if progress is not None:
         return progress
-    if not show_progress or Console is None:
+    if not show_progress:
         return None
     try:
+        from .rich_progress import RichScanProgress
+
         return RichScanProgress()
     except Exception:
         return None
@@ -212,7 +208,7 @@ def scan_inventory(
     show_progress: bool = True,
     pages: Optional[int] = None,
     apply_actions: bool = True,
-    actions_path: Path = ITEM_RULES_PATH,
+    actions_path: Path = DEFAULT_RULES_PATH,
     actions_override: Optional[ActionMap] = None,
     profile_timing: bool = False,
     progress: Optional[ScanProgress] = None,

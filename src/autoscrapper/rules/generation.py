@@ -5,15 +5,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from .data_loader import load_game_data
-from .decision_engine import DecisionEngine, DecisionReason
-from .quest_inference import infer_completed_from_active
-from .progress_config import (
+from ..progress.catalog import load_game_data
+from ..progress.quest_completion import (
     build_quest_index,
     group_quests_by_trader,
-    normalize_hideout_levels,
+    infer_completed_from_active,
     resolve_active_quests,
 )
+from ..progress.workshops import normalize_hideout_levels
+from .evaluation import DecisionEngine, DecisionReason
 
 
 def _to_action(decision: DecisionReason) -> str:

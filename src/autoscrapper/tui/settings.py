@@ -19,7 +19,7 @@ from ..config import (
     reset_scan_settings,
     save_scan_settings,
 )
-from ..interaction.keybinds import stop_key_label, textual_key_to_stop_key
+from ..desktop.stop_key import stop_key_label, textual_key_to_stop_key
 
 
 class CaptureStopKeyScreen(ModalScreen[Optional[str]]):

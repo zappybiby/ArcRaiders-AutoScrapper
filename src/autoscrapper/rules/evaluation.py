@@ -1,11 +1,54 @@
 from __future__ import annotations
 
+import re
 from collections import Counter
 from dataclasses import dataclass
 from typing import Dict, List, Optional
 
-from .recipe_utils import build_reverse_recipe_index
-from .weapon_grouping import WeaponGrouper
+ROMAN_NUMERALS = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
+ROMAN_REGEX = re.compile(r"^(.+?)[_-]([ivx]+)$", re.IGNORECASE)
+
+
+class WeaponGrouper:
+    """Utility for working with weapon variants (I, II, III, ...)."""
+
+    @staticmethod
+    def get_tier_number(item_id: str) -> int:
+        match = ROMAN_REGEX.match(item_id)
+        if not match:
+            return 0
+        roman_numeral = match.group(2).upper()
+        try:
+            return ROMAN_NUMERALS.index(roman_numeral) + 1
+        except ValueError:
+            return 0
+
+    @staticmethod
+    def is_weapon_variant(item: dict) -> bool:
+        item_id = str(item.get("id", ""))
+        return bool(ROMAN_REGEX.match(item_id))
+
+    @staticmethod
+    def get_base_id(item_id: str) -> str:
+        match = ROMAN_REGEX.match(item_id)
+        return match.group(1) if match else item_id
+
+    @staticmethod
+    def get_base_name(name: str) -> str:
+        return re.sub(r"\s+[IVX]+$", "", name, flags=re.IGNORECASE).strip()
+
+
+def build_reverse_recipe_index(items: List[dict]) -> Dict[str, List[str]]:
+    """Build a reverse recipe index mapping ingredient IDs to output item IDs."""
+    reverse_index: Dict[str, List[str]] = {}
+    for item in items:
+        recipe = item.get("recipe")
+        if not isinstance(recipe, (list, dict)):
+            continue
+        for ingredient_id in recipe:
+            used_by = reverse_index.setdefault(ingredient_id, [])
+            used_by.append(item.get("id", ""))
+    return reverse_index
 
 
 @dataclass(frozen=True)

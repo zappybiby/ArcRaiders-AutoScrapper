@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from .interaction.keybinds import DEFAULT_STOP_KEY, normalize_stop_key
+from .desktop.stop_key import DEFAULT_STOP_KEY, normalize_stop_key
 
 CONFIG_VERSION = 5
 APP_CONFIG_DIR_NAME = "AutoScrapper"

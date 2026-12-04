@@ -1,6 +1,20 @@
 from __future__ import annotations
 
+import argparse
 import sys
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="autoscrapper scan",
+        description="Open the Textual scan interface directly.",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Scan only; log planned actions without clicking sell/recycle.",
+    )
+    return parser
 
 
 def _run_tui() -> int:
@@ -30,9 +44,10 @@ def main(argv=None) -> int:
         return 0
 
     if cmd == "scan":
-        from .scanner.cli import main as scan_main
+        args = _build_parser().parse_args(rest)
+        from .tui import run_tui
 
-        return scan_main(rest)
+        return run_tui(start_screen="scan", dry_run=args.dry_run)
 
     print(f"Unknown command: {cmd}\n")
     _print_usage()

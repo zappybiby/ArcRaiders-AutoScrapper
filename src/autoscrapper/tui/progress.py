@@ -10,21 +10,26 @@ from textual.containers import Horizontal
 from textual.widgets import Button, Footer, Input, OptionList, Static
 from textual.widgets.option_list import Option
 
-from ...config import has_saved_progress, load_progress_settings
-from ...items.rules_diff import collect_rule_changes
-from ...items.rules_store import (
+from ..config import has_saved_progress, load_progress_settings
+from ..rules.action_changes import collect_rule_changes
+from ..rules.store import (
     DEFAULT_RULES_PATH,
     legacy_rules_pending,
     load_rules,
     use_progress_rules,
 )
-from ...progress.data_loader import load_game_data
-from ..common import MessageScreen, StripedOptionList, update_inline_filter
-from ..rules import RulesChangesScreen
-from ..rules_migration import RulesMigrationScreen
-from .base import ProgressScreen, pop_progress_stack
-from .review import ReviewQuestsScreen
-from .state import (
+from ..progress.catalog import load_game_data
+from .common import (
+    MessageScreen,
+    ProgressScreen,
+    StripedOptionList,
+    pop_progress_stack,
+    update_inline_filter,
+)
+from .rules import RulesChangesScreen
+from .rules_migration import RulesMigrationScreen
+from .quest_review import ReviewQuestsScreen
+from .progress_state import (
     HideoutModule,
     ProgressWizardState,
     QuestEntry,
@@ -32,7 +37,7 @@ from .state import (
     build_quest_entries,
     build_wizard_state,
     compute_completed_quests,
-    normalize_quest_value,
+    filter_quest_entries,
     persist_progress_settings,
     save_workshop_levels,
 )
@@ -209,44 +214,10 @@ class ActiveQuestsScreen(ProgressScreen):
     def _focus_list(self) -> None:
         self.query_one("#quest-list", OptionList).focus()
 
-    def _sorted_entries(self) -> List[QuestEntry]:
-        entries = list(self.state.quest_entries)
-        if self.sort_mode == "trader":
-            entries.sort(
-                key=lambda entry: (
-                    normalize_quest_value(entry.trader),
-                    normalize_quest_value(entry.name),
-                    entry.sort_order,
-                )
-            )
-            return entries
-        entries.sort(
-            key=lambda entry: (
-                normalize_quest_value(entry.name),
-                normalize_quest_value(entry.trader),
-                entry.sort_order,
-            )
-        )
-        return entries
-
     def _filtered_entries(self) -> List[QuestEntry]:
-        entries = self._sorted_entries()
-        if not self.search_query:
-            return entries
-        normalized = normalize_quest_value(self.search_query)
-        if not normalized:
-            return entries
-        results: List[QuestEntry] = []
-        for entry in entries:
-            name_norm = normalize_quest_value(entry.name)
-            trader_norm = normalize_quest_value(entry.trader)
-            if (
-                normalized in name_norm
-                or normalized in trader_norm
-                or normalized == entry.id
-            ):
-                results.append(entry)
-        return results
+        return filter_quest_entries(
+            self.state.quest_entries, self.sort_mode, self.search_query
+        )
 
     def _option_label(self, entry: QuestEntry, list_index: int) -> Text:
         selected = entry.id in self.state.active_ids

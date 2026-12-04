@@ -32,8 +32,8 @@ from .settings import (
     ScanTimingScreen,
 )
 from .status import build_status_panel, has_progress
-from ..warmup import start_background_warmup, warmup_status
-from ..items.rules_store import legacy_rules_pending
+from ..scanner.warmup import start_background_warmup, warmup_status
+from ..rules.store import legacy_rules_pending
 
 MenuAction = Callable[["MenuScreen"], None]
 _SPLASH_MAX_SECONDS = 8.0

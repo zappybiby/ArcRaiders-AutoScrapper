@@ -5,9 +5,9 @@ from datetime import datetime, timezone
 import re
 from typing import Dict, List, Set
 
-from ...config import ProgressSettings, load_progress_settings, save_progress_settings
-from ...progress.data_loader import load_game_data
-from ...progress.quest_inference import infer_completed_from_active
+from ..config import ProgressSettings, load_progress_settings, save_progress_settings
+from ..progress.catalog import load_game_data
+from ..progress.quest_completion import infer_completed_from_active
 
 
 @dataclass(frozen=True)
@@ -134,3 +134,39 @@ def save_workshop_levels(levels: Dict[str, int]) -> None:
         completed_quests=settings.completed_quests,
         hideout_levels=levels,
     )
+
+
+def filter_quest_entries(
+    quest_entries: List[QuestEntry], sort_mode: str, query: str
+) -> List[QuestEntry]:
+    entries = list(quest_entries)
+    if sort_mode == "trader":
+        entries.sort(
+            key=lambda entry: (
+                normalize_quest_value(entry.trader),
+                normalize_quest_value(entry.name),
+                entry.sort_order,
+            )
+        )
+    else:
+        entries.sort(
+            key=lambda entry: (
+                normalize_quest_value(entry.name),
+                normalize_quest_value(entry.trader),
+                entry.sort_order,
+            )
+        )
+    normalized = normalize_quest_value(query)
+    if not normalized:
+        return entries
+    results: List[QuestEntry] = []
+    for entry in entries:
+        name_norm = normalize_quest_value(entry.name)
+        trader_norm = normalize_quest_value(entry.trader)
+        if (
+            normalized in name_norm
+            or normalized in trader_norm
+            or normalized == entry.id
+        ):
+            results.append(entry)
+    return results

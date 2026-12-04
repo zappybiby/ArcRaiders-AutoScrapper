@@ -4,23 +4,68 @@ from dataclasses import dataclass
 from typing import Optional, Tuple
 
 from ..config import ScanSettings
-from ..interaction.ui_windows import (
+from ..desktop.input import (
+    ACTION_DELAY,
     MOVE_DURATION,
-    SELL_RECYCLE_SPEED_MULT,
+    abort_if_escape_pressed,
     click_absolute,
     click_window_relative,
+    driver,
     move_absolute,
     move_window_relative,
+    pause_action,
     sleep_with_abort,
+    timed_action,
 )
-from ..interaction.keybinds import DEFAULT_STOP_KEY
-from ..ocr.inventory_vision import (
-    InfoboxOcrResult,
+from ..desktop.stop_key import DEFAULT_STOP_KEY
+from ..inventory.grid import Cell
+from ..inventory.layout import (
     recycle_confirm_button_center,
     rect_center,
     sell_confirm_button_center,
 )
-from ..core.item_actions import ActionMap, Decision
+from ..inventory.ocr import InfoboxOcrResult
+from ..rules.lookup import ActionMap, Decision
+
+CELL_INFOBOX_LEFT_RIGHT_CLICK_GAP = 0.25
+SELL_RECYCLE_SPEED_MULT = (
+    1.5  # extra slack vs default pacing (MOVE_DURATION/ACTION_DELAY)
+)
+
+# Scrolling
+# Pattern derivation (calibrator data):
+# - dy_per_scroll_px ~= 31.961 at 1920x1080
+# - row_height_px ~= 104.000, so rows_per_scroll ~= 0.3073
+# - target move per page is 5 rows (520 px)
+# The sequence below is the 20-step minimum-error pattern while allowing up to
+# 10 px of undershoot (old-row overlap) and is used as a repeating cycle.
+# Calibration at multiple resolutions was consistent with the same rows/scroll
+# ratio, so this fixed pattern is used across resolutions.
+SCROLL_CLICKS_PATTERN = (
+    16,
+    17,
+    16,
+    16,
+    17,
+    16,
+    16,
+    16,
+    17,
+    16,
+    16,
+    16,
+    17,
+    16,
+    16,
+    17,
+    16,
+    16,
+    16,
+    17,
+)
+SCROLL_MOVE_DURATION = 0.5
+SCROLL_INTERVAL = 0.04
+SCROLL_SETTLE_DELAY = 0.05
 
 # Keep action fallback timings aligned with persisted scan settings.
 _DEFAULT_SCAN_SETTINGS = ScanSettings()
@@ -232,3 +277,76 @@ def _perform_recycle(
     )
     click_absolute(cx, cy, pause=action_pause, stop_key=stop_key)
     sleep_with_abort(post_action_delay, stop_key=stop_key)
+
+
+def open_cell_item_infobox(
+    cell: Cell,
+    window_left: int,
+    window_top: int,
+    *,
+    stop_key: str = DEFAULT_STOP_KEY,
+    pause: float = ACTION_DELAY,
+    move_duration: float = MOVE_DURATION,
+    left_right_click_gap: float = CELL_INFOBOX_LEFT_RIGHT_CLICK_GAP,
+) -> None:
+    """
+    Hover the cell, then left-click and right-click to open its item infobox.
+    """
+    abort_if_escape_pressed(stop_key)
+    cx, cy = _cell_screen_center(cell, window_left, window_top)
+    timed_action(driver.moveTo, cx, cy, duration=move_duration, stop_key=stop_key)
+    pause_action(pause, stop_key=stop_key)
+    timed_action(driver.leftClick, cx, cy, stop_key=stop_key)
+    pause_action(left_right_click_gap, stop_key=stop_key)
+    timed_action(driver.rightClick, cx, cy, stop_key=stop_key)
+    pause_action(pause, stop_key=stop_key)
+
+
+def scroll_to_next_grid_at(
+    clicks: int,
+    grid_center_abs: Tuple[int, int],
+    safe_point_abs: Optional[Tuple[int, int]] = None,
+    *,
+    stop_key: str = DEFAULT_STOP_KEY,
+    pause: float = ACTION_DELAY,
+    move_duration: float = SCROLL_MOVE_DURATION,
+    scroll_interval: float = SCROLL_INTERVAL,
+    settle_delay: float = SCROLL_SETTLE_DELAY,
+) -> None:
+    """
+    Scroll with the cursor positioned inside the grid to ensure the carousel moves.
+    Optionally park the cursor back at a safe point afterwards.
+    """
+    abort_if_escape_pressed(stop_key)
+    gx, gy = grid_center_abs
+    scroll_clicks = -abs(clicks)
+
+    # Match the working standalone script: slow move into position, click, then vertical scroll.
+    timed_action(driver.moveTo, gx, gy, duration=move_duration, stop_key=stop_key)
+    pause_action(pause, stop_key=stop_key)
+    abort_if_escape_pressed(stop_key)
+    timed_action(driver.leftClick, gx, gy, stop_key=stop_key)
+    pause_action(pause, stop_key=stop_key)
+
+    print(
+        f"[scroll] vscroll clicks={scroll_clicks} interval={scroll_interval} at=({gx},{gy})",
+        flush=True,
+    )
+    timed_action(
+        driver.vscroll,
+        clicks=scroll_clicks,
+        interval=scroll_interval,
+        stop_key=stop_key,
+    )
+    sleep_with_abort(settle_delay, stop_key=stop_key)
+
+    if safe_point_abs is not None:
+        sx, sy = safe_point_abs
+        move_absolute(sx, sy, pause=pause, stop_key=stop_key)
+
+
+def _cell_screen_center(
+    cell: Cell, window_left: int, window_top: int
+) -> Tuple[int, int]:
+    cx, cy = cell.safe_center
+    return int(window_left + cx), int(window_top + cy)

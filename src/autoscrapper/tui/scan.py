@@ -7,8 +7,6 @@ import queue
 import sys
 import threading
 import time
-import traceback
-from pathlib import Path
 from typing import Deque, Optional, TYPE_CHECKING
 
 from rich.text import Text
@@ -18,36 +16,30 @@ from textual.screen import Screen
 from textual.widgets import DataTable, Footer, Static
 
 from ..config import load_scan_settings
-from ..interaction import input_driver
-from ..interaction.keybinds import stop_key_label
-from ..interaction.ui_windows import (
+from ..desktop.input import stop_key_pressed
+from ..desktop.stop_key import stop_key_label
+from ..desktop.window_capture import (
     TARGET_APP,
     WINDOW_TIMEOUT,
     XWAYLAND_SESSION,
     WindowSnapshot,
     build_window_snapshot,
     get_active_target_window,
-    stop_key_pressed,
 )
-from ..scanner.outcomes import _describe_action, _outcome_style
-from ..scanner.progress import ScanProgress
-from ..scanner.types import ScanStats
-from ..overlay import ScanOverlay
-from ..warmup import start_background_warmup, warmup_status
+from ..inventory.layout import GRID_COLS, GRID_ROWS
+from ..scanner.results import ScanStats, _describe_action, _outcome_style
 from .common import AppScreen, MessageScreen
+from .scan_worker import ScanUpdate, format_scan_error, run_scan
 
 if TYPE_CHECKING:
-    from ..core.item_actions import ItemActionResult
+    from ..scanner.results import ItemActionResult
+
+if TYPE_CHECKING or sys.platform == "win32":
+    from ..desktop.windows_overlay_process import ScanOverlay
 
 
-CELLS_PER_PAGE = 20
+CELLS_PER_PAGE = GRID_COLS * GRID_ROWS
 EVENT_LIMIT = 8
-
-
-@dataclass(frozen=True)
-class ScanUpdate:
-    kind: str
-    payload: dict
 
 
 @dataclass
@@ -86,93 +78,6 @@ def _item_label(result: "ItemActionResult") -> str:
         .replace("\n", " ")
         .strip()
     )
-
-
-def _com_error_details(exc: BaseException) -> Optional[tuple[int, str, str]]:
-    args = getattr(exc, "args", ())
-    if len(args) < 2 or not isinstance(args[0], int) or not isinstance(args[1], str):
-        return None
-    hresult = args[0]
-    text = args[1]
-    if hresult < 0:
-        hresult_hex = f"0x{hresult & 0xFFFFFFFF:08X}"
-    else:
-        hresult_hex = f"0x{hresult:08X}"
-    return hresult, text, hresult_hex
-
-
-def _write_crash_report(content: str) -> Optional[str]:
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    path = Path.cwd() / f"autoscrapper_crash_{timestamp}.log"
-    try:
-        path.write_text(content, encoding="utf-8")
-    except Exception:
-        return None
-    return str(path)
-
-
-def _format_exception_for_ui(exc: BaseException, *, context: str) -> str:
-    trace = "".join(
-        traceback.format_exception(type(exc), exc, exc.__traceback__)
-    ).rstrip()
-    lines = [context, "", f"{type(exc).__name__}: {exc}"]
-    com_details = _com_error_details(exc)
-    if com_details is not None:
-        hresult, text, hresult_hex = com_details
-        lines.append(f"COM error: {hresult_hex} ({text})")
-    lines.extend(["", "Traceback:", trace])
-    report_path = _write_crash_report("\n".join(lines))
-    if report_path:
-        lines.extend(["", f"Crash report: {report_path}"])
-    return "\n".join(lines)
-
-
-class TextualScanProgress(ScanProgress):
-    def __init__(self, updates: "queue.Queue[ScanUpdate]") -> None:
-        self._updates = updates
-
-    def _emit(self, kind: str, **payload: object) -> None:
-        self._updates.put(ScanUpdate(kind=kind, payload=payload))
-
-    def start(self) -> None:
-        self._emit("start")
-
-    def stop(self) -> None:
-        self._emit("stop")
-
-    def set_total(self, total: Optional[int]) -> None:
-        self._emit("total", total=total)
-
-    def set_phase(self, phase: str) -> None:
-        self._emit("phase", phase=phase)
-
-    def set_mode(self, mode_label: str) -> None:
-        self._emit("mode", mode_label=mode_label)
-
-    def set_stash_label(self, stash_label: str) -> None:
-        self._emit("stash", stash_label=stash_label)
-
-    def set_pages_label(self, pages_label: str) -> None:
-        self._emit("pages", pages_label=pages_label)
-
-    def start_timer(self) -> None:
-        self._emit("timer")
-
-    def add_event(self, message: str, *, style: str = "dim") -> None:
-        self._emit("event", message=message, style=style)
-
-    def update_item(self, current_label: str, item_label: str, outcome: str) -> None:
-        self._emit(
-            "item",
-            current_label=current_label,
-            item_label=item_label,
-            outcome=outcome,
-        )
-
-    def update_activity(
-        self, *, page: Optional[int] = None, retrying: bool = False
-    ) -> None:
-        self._emit("activity", page=page, retrying=retrying)
 
 
 class ScanScreen(Screen):
@@ -287,7 +192,9 @@ class ScanScreen(Screen):
         try:
             if XWAYLAND_SESSION and not ScanScreen._checked_mouse_access:
                 ScanScreen._checked_mouse_access = True
-                if input_driver.request_mouse_control_if_needed():
+                from ..desktop.linux_input import request_mouse_control_if_needed
+
+                if request_mouse_control_if_needed():
                     self.notify(
                         "If your desktop asks, allow mouse control, then switch to ARC Raiders."
                     )
@@ -319,7 +226,7 @@ class ScanScreen(Screen):
                 self._send_overlay_state()
         except Exception as exc:
             self._stop_window_wait()
-            message = _format_exception_for_ui(
+            message = format_scan_error(
                 exc, context="Failed to read target window information."
             )
             self._updates.put(ScanUpdate(kind="error", payload={"message": message}))
@@ -333,80 +240,11 @@ class ScanScreen(Screen):
             return
         self._scan_started = True
         thread = threading.Thread(
-            target=self._run_scan, args=(window_snapshot,), daemon=True
+            target=run_scan,
+            args=(window_snapshot, self._settings, self.dry_run, self._updates),
+            daemon=True,
         )
         thread.start()
-
-    def _run_scan(self, window_snapshot: WindowSnapshot) -> None:
-        settings = self._settings
-        progress = TextualScanProgress(self._updates)
-        progress.set_phase("Initializing OCR…")
-        start_background_warmup()
-        try:
-            from ..core.item_actions import ITEM_RULES_PATH
-            from ..ocr.inventory_vision import enable_ocr_debug
-            from ..scanner.engine import scan_inventory
-
-            status = warmup_status()
-            if status.completed and status.failed and status.error:
-                progress.add_event(
-                    f"Warmup failed; initializing OCR on demand ({status.error}).",
-                    style="yellow",
-                )
-
-            if settings.debug_ocr:
-                enable_ocr_debug(Path("ocr_debug"))
-
-            results, stats = scan_inventory(
-                show_progress=False,
-                apply_actions=not self.dry_run,
-                actions_path=ITEM_RULES_PATH,
-                profile_timing=settings.profile,
-                stop_key=settings.stop_key,
-                input_action_delay_ms=settings.input_action_delay_ms,
-                cell_infobox_left_right_click_gap_ms=settings.cell_infobox_left_right_click_gap_ms,
-                item_infobox_settle_delay_ms=settings.item_infobox_settle_delay_ms,
-                post_sell_recycle_delay_ms=settings.post_sell_recycle_delay_ms,
-                infobox_retries=settings.infobox_retries,
-                infobox_retry_interval_ms=settings.infobox_retry_interval_ms,
-                ocr_unreadable_retries=settings.ocr_unreadable_retries,
-                ocr_retry_interval_ms=settings.ocr_retry_interval_ms,
-                progress=progress,
-                window_snapshot=window_snapshot,
-            )
-        except KeyboardInterrupt:
-            self._updates.put(
-                ScanUpdate(
-                    kind="error",
-                    payload={
-                        "message": f"Aborted by {stop_key_label(settings.stop_key)} key."
-                    },
-                )
-            )
-            return
-        except ValueError as exc:
-            self._updates.put(
-                ScanUpdate(kind="error", payload={"message": f"Error: {exc}"})
-            )
-            return
-        except TimeoutError as exc:
-            self._updates.put(ScanUpdate(kind="error", payload={"message": str(exc)}))
-            return
-        except RuntimeError as exc:
-            self._updates.put(
-                ScanUpdate(kind="error", payload={"message": f"Fatal: {exc}"})
-            )
-            return
-        except Exception as exc:  # pragma: no cover - safety net
-            message = _format_exception_for_ui(
-                exc, context="Unexpected error while scanning."
-            )
-            self._updates.put(ScanUpdate(kind="error", payload={"message": message}))
-            return
-
-        self._updates.put(
-            ScanUpdate(kind="done", payload={"results": results, "stats": stats})
-        )
 
     def _drain_updates(self) -> None:
         dirty = False

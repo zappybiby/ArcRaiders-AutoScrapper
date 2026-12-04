@@ -11,9 +11,9 @@ _WARMUP_STARTED = False
 _WARMUP_ERROR: Optional[Exception] = None
 
 _HEAVY_MODULES = (
-    "autoscrapper.core.item_actions",
-    "autoscrapper.interaction.ui_windows",
-    "autoscrapper.ocr.inventory_vision",
+    "autoscrapper.rules.lookup",
+    "autoscrapper.desktop.window_capture",
+    "autoscrapper.inventory.ocr",
     "autoscrapper.scanner.scan_loop",
     "autoscrapper.scanner.engine",
 )
@@ -42,7 +42,7 @@ def _run_background_warmup() -> None:
     try:
         for module_name in _HEAVY_MODULES:
             importlib.import_module(module_name)
-        from .ocr.tesseract import initialize_ocr
+        from ..inventory.tesseract import initialize_ocr
 
         initialize_ocr()
     except Exception as exc:

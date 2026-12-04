@@ -12,23 +12,7 @@ from typing import Iterator, List, Tuple
 import cv2
 import numpy as np
 
-# ---------------------------------------------------------------------------
-# Configuration
-# ---------------------------------------------------------------------------
-
-GRID_COLS = 4  # 4 across
-GRID_ROWS = 5  # 5 down
-
-# Reference window size (the layout was captured at 1920x1080)
-REF_WIDTH = 1920
-REF_HEIGHT = 1080
-
-# Inventory grid ROI normalized to the window (x, y, w, h)
-# Ref @ 1920x1080: x=146, y=262, w=423, h=545
-GRID_ROI_NORM = (0.0760, 0.2426, 0.2203, 0.5046)
-
-# Mouse-safe ROI outside the grid to avoid occluding cells during detection
-SAFE_MOUSE_RECT_NORM = (0.1646, 0.1370, 0.0411, 0.0509)
+from .layout import GRID_COLS, GRID_ROWS, REF_WIDTH, REF_HEIGHT
 
 # Approximate cell size (square) at reference resolution
 REF_CELL_SIZE = 95
@@ -42,7 +26,6 @@ SHRINK_RATIO_Y = 0.1
 
 # Size tolerance when matching contours to expected cell size
 CELL_SIZE_TOLERANCE = 0.3
-
 
 # ---------------------------------------------------------------------------
 # Data structures
@@ -184,59 +167,6 @@ class Grid:
         return self.cell(row, col).center
 
 
-# ---------------------------------------------------------------------------
-# Geometry helpers
-# ---------------------------------------------------------------------------
-
-
-def normalized_rect_to_window(
-    norm_rect: Tuple[float, float, float, float],
-    window_width: int,
-    window_height: int,
-) -> Tuple[int, int, int, int]:
-    """
-    Scale a normalized rectangle (x, y, w, h in [0,1]) to window-relative pixels.
-    """
-    nx, ny, nw, nh = norm_rect
-    x = int(round(nx * window_width))
-    y = int(round(ny * window_height))
-    w = max(1, int(round(nw * window_width)))
-    h = max(1, int(round(nh * window_height)))
-    return x, y, w, h
-
-
-def inventory_roi_rect(
-    window_width: int, window_height: int
-) -> Tuple[int, int, int, int]:
-    """
-    Window-relative rectangle for the inventory grid ROI.
-    """
-    return normalized_rect_to_window(GRID_ROI_NORM, window_width, window_height)
-
-
-def safe_mouse_point(window_width: int, window_height: int) -> Tuple[int, int]:
-    """
-    Window-relative point to park the mouse while detecting cells.
-    """
-    sx, sy, sw, sh = normalized_rect_to_window(
-        SAFE_MOUSE_RECT_NORM, window_width, window_height
-    )
-    return sx + sw // 2, sy + sh // 2
-
-
-def grid_center_point(window_width: int, window_height: int) -> Tuple[int, int]:
-    """
-    Window-relative center point of the grid ROI (useful for scrolling).
-    """
-    gx, gy, gw, gh = inventory_roi_rect(window_width, window_height)
-    return gx + gw // 2, gy + gh // 2
-
-
-# ---------------------------------------------------------------------------
-# Detection
-# ---------------------------------------------------------------------------
-
-
 def _scaled_cell_size(window_width: int, window_height: int) -> int:
     """
     Scale the reference cell size to the current window.
@@ -318,3 +248,70 @@ def _detect_cells_by_contours(inv_bgr: np.ndarray, cell_size: int) -> List[dict]
 
     cells.sort(key=lambda c: (c["y"], c["x"]))
     return cells
+
+
+def is_empty_cell(
+    bright_fraction: float, gray_var: float, edge_fraction: float
+) -> bool:
+    """
+    Decide if a slot is empty based on precomputed metrics.
+
+    Empirically tuned heuristic: mostly dark with low texture and few edges.
+    """
+    # Primary test: looks dark with few bright pixels
+    if bright_fraction >= 0.03:
+        return False
+
+    # Fallback
+    if gray_var > 700:
+        return False
+    if edge_fraction > 0.09:
+        return False
+
+    return True
+
+
+def slot_metrics(
+    slot_bgr: np.ndarray,
+    v_thresh: int = 120,
+    canny1: int = 50,
+    canny2: int = 150,
+) -> Tuple[float, float, float]:
+    """
+    Compute simple statistics for an inventory slot.
+
+    Returns:
+        (bright_fraction, gray_var, edge_fraction)
+    """
+    if slot_bgr.size == 0:
+        raise ValueError("slot_bgr is empty (ROI outside image bounds?)")
+
+    # Brightness stats from HSV V channel
+    hsv = cv2.cvtColor(slot_bgr, cv2.COLOR_BGR2HSV)
+    v = hsv[:, :, 2]
+    bright_fraction = float(np.mean(v > v_thresh))
+
+    # Grayscale variance = how textured / high-contrast the cell is
+    gray = cv2.cvtColor(slot_bgr, cv2.COLOR_BGR2GRAY)
+    gray_var = float(gray.var())
+
+    # Edge density via Canny
+    edges = cv2.Canny(gray, canny1, canny2)
+    edge_fraction = float(np.count_nonzero(edges)) / edges.size
+
+    return bright_fraction, gray_var, edge_fraction
+
+
+def is_slot_empty(
+    slot_bgr: np.ndarray,
+    v_thresh: int = 120,
+    canny1: int = 50,
+    canny2: int = 150,
+) -> bool:
+    """
+    Decide if an inventory slot is visually empty using slot metrics.
+    """
+    bright_fraction, gray_var, edge_fraction = slot_metrics(
+        slot_bgr, v_thresh, canny1, canny2
+    )
+    return is_empty_cell(bright_fraction, gray_var, edge_fraction)

@@ -5,27 +5,26 @@ from dataclasses import dataclass, field
 from itertools import cycle
 from typing import Any, Iterable, List, Optional, Tuple
 
-from .actions import ActionExecutionContext, resolve_action_taken
-from .outcomes import _describe_action
-from .progress import ScanProgress
-from ..core.item_actions import ActionMap, Decision, ItemActionResult, choose_decision
-from ..interaction.inventory_grid import Cell, Grid
-from ..interaction.ui_windows import (
+from .inventory_actions import (
+    ActionExecutionContext,
     SCROLL_CLICKS_PATTERN,
-    abort_if_escape_pressed,
-    capture_region,
-    move_absolute,
     open_cell_item_infobox,
-    pause_action,
+    resolve_action_taken,
     scroll_to_next_grid_at,
+)
+from .progress import ScanProgress
+from .results import ItemActionResult, _describe_action
+from ..desktop.input import (
+    abort_if_escape_pressed,
+    move_absolute,
+    pause_action,
     sleep_with_abort,
 )
-from ..ocr.inventory_vision import (
-    InfoboxOcrResult,
-    find_infobox,
-    is_slot_empty,
-    ocr_infobox,
-)
+from ..desktop.window_capture import capture_region
+from ..inventory.grid import Cell, Grid, is_slot_empty
+from ..inventory.infobox import find_infobox
+from ..inventory.ocr import InfoboxOcrResult, ocr_infobox
+from ..rules.lookup import ActionMap, Decision, choose_decision
 
 
 @dataclass(frozen=True)

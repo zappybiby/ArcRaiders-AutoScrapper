@@ -1,6 +1,36 @@
 from __future__ import annotations
 
-from typing import List, Tuple
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, List, Optional, Tuple
+
+if TYPE_CHECKING:
+    from ..inventory.grid import Cell
+    from ..rules.lookup import Decision
+
+
+@dataclass
+class ScanStats:
+    """
+    Aggregate metrics for the scan useful for reporting.
+    """
+
+    items_in_stash: Optional[int]
+    stash_count_text: str
+    pages_planned: int
+    pages_scanned: int
+    processing_seconds: float
+
+
+@dataclass
+class ItemActionResult:
+    page: int
+    cell: Cell
+    item_name: str
+    decision: Optional[Decision]
+    action_taken: str
+    raw_item_text: Optional[str] = None
+    note: Optional[str] = None
+
 
 _UNREADABLE_REASONS = {
     "UNREADABLE_NO_INFOBOX": "infobox missing",

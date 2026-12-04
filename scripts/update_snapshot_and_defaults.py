@@ -9,17 +9,18 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Dict, Iterable
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-SRC_DIR = REPO_ROOT / "src"
-if str(SRC_DIR) not in sys.path:
-    sys.path.insert(0, str(SRC_DIR))
+SCRIPTS_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SCRIPTS_DIR.parent
+for directory in (SCRIPTS_DIR, REPO_ROOT / "src"):
+    if str(directory) not in sys.path:
+        sys.path.insert(0, str(directory))
 
-from autoscrapper.progress.data_update import update_data_snapshot
-from autoscrapper.progress.rules_generator import (
+from metaforge_snapshot import update_data_snapshot
+from autoscrapper.rules.generation import (
     generate_rules_from_active,
     write_rules,
 )
-from autoscrapper.progress.update_report import (
+from update_report import (
     build_markdown_summary,
     diff_quests,
     diff_rules,
