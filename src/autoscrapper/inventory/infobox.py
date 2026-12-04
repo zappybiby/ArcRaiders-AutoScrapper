@@ -6,8 +6,8 @@ import numpy as np
 from .debug_images import save_debug_image
 
 
-def menu_header(gray: np.ndarray) -> tuple[int, tuple[int, int, int, int]] | None:
-    """Locate the first divider and the title ink above it in a grayscale menu."""
+def menu_header(gray: np.ndarray) -> tuple[int, list[tuple[int, int, int, int]]] | None:
+    """Measure the single-line header height and locate each printed title line."""
     height, width = gray.shape
     inset = max(1, width // 16)
     strip = gray[2 : height // 2, inset:-inset]
@@ -18,27 +18,38 @@ def menu_header(gray: np.ndarray) -> tuple[int, tuple[int, int, int, int]] | Non
     if not dividers.size:
         return None
     divider = int(dividers[0]) + 2
-    # A menu has a thin rule with paper below it and one left-aligned title above.
+    # A menu has a thin rule with paper below it and a left-aligned title above.
     if divider < 8:
         return None
     below = gray[divider + max(2, divider // 8), inset:-inset]
     if (below < paper - 12).mean() > 0.12:
         return None
     margin = max(1, divider // 8)
-    header = gray[margin:divider, margin:-margin]
-    if not header.size:
+    ink = (gray[margin:divider, margin:-margin] < paper - 65).astype(np.uint8)
+    rows = np.flatnonzero(ink.any(axis=1))
+    if not len(rows):
         return None
-    x, y, w, h = cv2.boundingRect((header < paper - 65).astype(np.uint8))
-    x += margin
-    y += margin
-    if not (
-        0.10 * divider <= x <= 0.5 * divider
-        and 0.18 * divider <= h <= 0.52 * divider
-        and y >= 0.15 * divider
-        and y + h <= 0.85 * divider
+    groups = np.split(rows, np.flatnonzero(np.diff(rows) > 1) + 1)
+    if len(groups) > 2:
+        return None
+    line_height = divider - int(groups[-1][0] - groups[0][0])
+    lines = []
+    for group in groups:
+        start = int(group[0])
+        x, _, w, h = cv2.boundingRect(ink[start : group[-1] + 1])
+        x += margin
+        if not (
+            0.10 * line_height <= x <= 0.5 * line_height
+            and 0.18 * line_height <= h <= 0.52 * line_height
+        ):
+            return None
+        lines.append((x, start + margin, w, h))
+    if (
+        lines[0][1] < 0.15 * line_height
+        or divider - (rows[-1] + margin + 1) < 0.15 * line_height
     ):
         return None
-    return divider, (x, y, w, h)
+    return line_height, lines
 
 
 def find_infobox(frame: np.ndarray) -> tuple[int, int, int, int] | None:

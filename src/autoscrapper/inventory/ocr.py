@@ -141,14 +141,15 @@ def ocr_infobox(infobox_bgr: np.ndarray) -> InfoboxOcrResult:
         return InfoboxOcrResult(
             "", "", None, None, gray, time.perf_counter() - start, 0
         )
-    divider, title_bounds = header
+    line_height, title_lines = header
     # The reference menu used for the command templates has a 44-pixel header.
-    scale = divider / 44
+    scale = line_height / 44
     sell = _action_bounds(gray, "sell", scale)
     recycle = _action_bounds(gray, "recycle", scale)
     preprocess_time = time.perf_counter() - start
     start = time.perf_counter()
-    title = _menu_title(gray, title_bounds)
+    words = [_menu_title(gray, bounds) for bounds in title_lines]
+    title = " ".join(words) if all(words) else ""
     return InfoboxOcrResult(
         title, title, sell, recycle, gray, preprocess_time, time.perf_counter() - start
     )
