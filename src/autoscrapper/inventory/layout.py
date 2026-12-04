@@ -25,7 +25,12 @@ RECYCLE_CONFIRM_RECT_NORM = (0.5058, 0.6274, 0.1777, 0.0544)
 
 # Inventory count ROI (window-normalized rectangle)
 # Matches the always-visible "items in stash" label near the top-left.
-INVENTORY_COUNT_RECT_NORM = (0.0734, 0.1583, 0.0380, 0.0231)
+INVENTORY_COUNT_RECT_NORM = (
+    171 / REF_WIDTH,
+    173 / REF_HEIGHT,
+    62 / REF_WIDTH,
+    23 / REF_HEIGHT,
+)
 
 
 def normalized_rect_to_window(

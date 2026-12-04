@@ -218,6 +218,19 @@ def _build_data_dict(iterator) -> Dict[str, List]:
     return data
 
 
+def read_single_line(image: np.ndarray, characters: str) -> str:
+    api = _get_api()
+    with _api_lock:
+        api.SetPageSegMode(PSM.SINGLE_LINE)
+        try:
+            api.SetVariable("tessedit_char_whitelist", characters)
+            api.SetImage(_as_pil_image(image))
+            return api.GetUTF8Text().strip()
+        finally:
+            api.SetVariable("tessedit_char_whitelist", "")
+            api.SetPageSegMode(PSM.SINGLE_BLOCK)
+
+
 def image_to_string(image: np.ndarray) -> str:
     """
     OCR the provided image and return raw UTF-8 text.

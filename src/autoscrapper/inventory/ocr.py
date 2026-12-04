@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 
 from .debug_images import save_debug_image
-from .tesseract import image_to_data, image_to_string
+from .tesseract import image_to_data, image_to_string, read_single_line
 
 
 @dataclass
@@ -233,26 +233,13 @@ def ocr_inventory_count(roi_bgr: np.ndarray) -> Tuple[Optional[int], str]:
         return None, ""
 
     save_debug_image("inventory_count_raw", roi_bgr)
-    processed = preprocess_for_ocr(roi_bgr)
+    gray = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2GRAY)
+    processed = cv2.resize(255 - gray, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
     save_debug_image("inventory_count_processed", processed)
-
-    try:
-        raw = image_to_string(processed)
-    except Exception as exc:
-        print(
-            f"[vision_ocr] ocr_backend image_to_string failed for inventory count: {exc}",
-            flush=True,
-        )
-        return None, ""
-
-    cleaned = (raw or "").replace("\n", " ").strip()
-    digits = re.findall(r"\d+", cleaned)
-    if not digits:
-        return None, cleaned
-
-    try:
-        count = max(int(d) for d in digits)
-    except Exception:
-        count = None
-
-    return count, cleaned
+    raw = read_single_line(processed, "0123456789/")
+    match = re.fullmatch(r"(\d+)\s*/\s*(\d+)", raw)
+    if match:
+        used, capacity = map(int, match.groups())
+        if used <= capacity:
+            return used, raw
+    return None, raw
