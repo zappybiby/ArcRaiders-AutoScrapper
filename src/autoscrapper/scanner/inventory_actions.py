@@ -28,37 +28,9 @@ SELL_RECYCLE_SPEED_MULT = (
     1.5  # extra slack vs default pacing (MOVE_DURATION/ACTION_DELAY)
 )
 
-# Scrolling
-# Pattern derivation (calibrator data):
-# - dy_per_scroll_px ~= 31.961 at 1920x1080
-# - row_height_px ~= 104.000, so rows_per_scroll ~= 0.3073
-# - target move per page is 5 rows (520 px)
-# The sequence below is the 20-step minimum-error pattern while allowing up to
-# 10 px of undershoot (old-row overlap) and is used as a repeating cycle.
-# Calibration at multiple resolutions was consistent with the same rows/scroll
-# ratio, so this fixed pattern is used across resolutions.
-SCROLL_CLICKS_PATTERN = (
-    16,
-    17,
-    16,
-    16,
-    17,
-    16,
-    16,
-    16,
-    17,
-    16,
-    16,
-    16,
-    17,
-    16,
-    16,
-    17,
-    16,
-    16,
-    16,
-    17,
-)
+# Five stash rows take about 16.25 wheel notches. Starting at the top, use the
+# extra notch every fourth page advance to keep the first unread row fully visible.
+SCROLL_CLICKS_PATTERN = (16, 16, 16, 17)
 SCROLL_MOVE_DURATION = 0.5
 SCROLL_INTERVAL = 0.04
 SCROLL_SETTLE_DELAY = 0.05
