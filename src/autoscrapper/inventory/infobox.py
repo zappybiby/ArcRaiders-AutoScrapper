@@ -112,3 +112,17 @@ def find_infobox(frame: np.ndarray) -> tuple[int, int, int, int] | None:
         if menu_header(gray) is not None:
             return left, top, w, h
     return None
+
+
+def menu_row_is_hovered(
+    frame: np.ndarray, menu: tuple[int, int, int, int], row_y: int
+) -> bool:
+    """Check the game's yellow hover highlight in the verified command row."""
+    x, y, width, height = menu
+    if not y < row_y < y + height - 1:
+        return False
+    strip = frame[row_y - 1 : row_y + 2, x + width * 2 // 3 : x + width * 4 // 5]
+    if not strip.size:
+        return False
+    yellow = cv2.inRange(strip, (0, 120, 195), (115, 245, 255))
+    return cv2.countNonZero(yellow) > yellow.size / 2

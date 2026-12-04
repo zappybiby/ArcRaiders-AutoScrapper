@@ -11,6 +11,7 @@ from ..desktop.input import (
     click_window_relative,
     driver,
     move_absolute,
+    move_window_relative,
     pause_action,
     sleep_with_abort,
     timed_action,
@@ -19,7 +20,7 @@ from ..desktop.stop_key import DEFAULT_STOP_KEY
 from ..inventory.grid import Cell, SlotReference
 from ..desktop.window_capture import capture_region, require_active_scan_window
 from ..inventory.confirmation import confirmation_target
-from ..inventory.infobox import find_infobox, visible_item_panels
+from ..inventory.infobox import find_infobox, menu_row_is_hovered, visible_item_panels
 from ..inventory.layout import rect_center
 from ..inventory.ocr import InfoboxOcrResult, ocr_infobox, stash_totals
 from ..rules.lookup import ActionMap, Decision
@@ -97,22 +98,47 @@ def _apply_destructive_decision(
         raise RuntimeError(
             "Could not read the stash before the transaction. Scan stopped."
         )
-    bx, by = rect_center(label)
+    _, by = rect_center(label)
+    menu_point = x + w * 3 // 4, y + by
     pause = context.action_delay * SELL_RECYCLE_SPEED_MULT
     stop = context.stop_key
     require_active_scan_window()
+    move_window_relative(
+        *menu_point, context.win_left, context.win_top, pause=0, stop_key=stop
+    )
+    for _ in range(8):
+        hover = capture_active_frame(context)
+        if find_infobox(hover) != infobox_rect or not selection.is_highlighted(
+            hover, infobox_rect
+        ):
+            raise RuntimeError("The selected slot or menu changed before the click.")
+        if menu_row_is_hovered(hover, infobox_rect, menu_point[1]):
+            break
+        sleep_with_abort(0.05, stop_key=stop)
+    else:
+        raise RuntimeError(f"The {decision.lower()} row did not highlight. Scan stopped.")
+    require_active_scan_window()
     click_window_relative(
-        x + bx, y + by, context.win_left, context.win_top, pause=pause, stop_key=stop
+        *menu_point, context.win_left, context.win_top, pause=pause, stop_key=stop
     )
     sleep_with_abort(context.item_infobox_settle_delay, stop_key=stop)
 
-    target = confirmation_target(
-        capture_active_frame(context), decision, current.item_name
-    )
+    for attempt in range(5):
+        if attempt:
+            sleep_with_abort(0.05, stop_key=stop)
+        target = confirmation_target(
+            capture_active_frame(context), decision, current.item_name
+        )
+        if target is not None:
+            break
     if target is None:
         raise RuntimeError(
             f"Could not verify the {decision.lower()} dialog for {current.item_name}. Scan stopped."
         )
+    require_active_scan_window()
+    move_window_relative(
+        *target, context.win_left, context.win_top, pause=ACTION_DELAY, stop_key=stop
+    )
     require_active_scan_window()
     click_window_relative(
         *target, context.win_left, context.win_top, pause=pause, stop_key=stop
