@@ -116,6 +116,10 @@ def request_mouse_control_if_needed() -> bool:
     return True
 
 
+def position() -> tuple[int, int]:
+    return _MOUSE.position
+
+
 def moveTo(x: int, y: int, duration: float = 0.0) -> None:
     x = int(x)
     y = int(y)

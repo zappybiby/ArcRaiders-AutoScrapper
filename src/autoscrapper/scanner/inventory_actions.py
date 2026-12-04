@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import ceil
+from time import monotonic
 from typing import Optional, Tuple
 
 from ..config import ScanSettings
@@ -55,6 +56,9 @@ class ActionExecutionContext:
     action_delay: float
     item_infobox_settle_delay: float
     post_action_delay: float
+    confirmation_positions: dict[Decision, tuple[int, int]] = field(
+        default_factory=dict, init=False, compare=False, repr=False
+    )
 
 
 def capture_active_frame(context: ActionExecutionContext):
@@ -70,11 +74,14 @@ def _transaction_frames(
     *,
     interval: float,
     attempts: int,
+    elapsed: float = 0,
 ):
     # The game starts settling as soon as the click is sent. Use the overlap
     # between the input and settle pauses for extra reads on slower frames.
     input_pause = context.action_delay * SELL_RECYCLE_SPEED_MULT
-    sleep_with_abort(max(input_pause, settle_delay), stop_key=context.stop_key)
+    sleep_with_abort(
+        max(0, max(input_pause, settle_delay) - elapsed), stop_key=context.stop_key
+    )
     extra_reads = ceil(min(input_pause, settle_delay) / interval)
     for attempt in range(attempts + extra_reads):
         if attempt:
@@ -141,8 +148,23 @@ def _apply_destructive_decision(
     click_window_relative(
         *menu_point, context.win_left, context.win_top, pause=0, stop_key=stop
     )
+    clicked_at = monotonic()
+    predicted = context.confirmation_positions.get(decision)
+    if predicted is not None:
+        require_active_scan_window()
+        move_window_relative(
+            *predicted,
+            context.win_left,
+            context.win_top,
+            pause=ACTION_DELAY,
+            stop_key=stop,
+        )
     for frame in _transaction_frames(
-        context, context.item_infobox_settle_delay, interval=0.05, attempts=5
+        context,
+        context.item_infobox_settle_delay,
+        interval=0.05,
+        attempts=5,
+        elapsed=monotonic() - clicked_at,
     ):
         target = confirmation_target(frame, decision, current.item_name)
         if target is not None:
@@ -152,9 +174,18 @@ def _apply_destructive_decision(
             f"Could not verify the {decision.lower()} dialog for {current.item_name}. Scan stopped."
         )
     require_active_scan_window()
-    move_window_relative(
-        *target, context.win_left, context.win_top, pause=ACTION_DELAY, stop_key=stop
-    )
+    context.confirmation_positions[decision] = target
+    if predicted != target or driver.position() != (
+        context.win_left + target[0],
+        context.win_top + target[1],
+    ):
+        move_window_relative(
+            *target,
+            context.win_left,
+            context.win_top,
+            pause=ACTION_DELAY,
+            stop_key=stop,
+        )
     require_active_scan_window()
     click_window_relative(
         *target, context.win_left, context.win_top, pause=0, stop_key=stop

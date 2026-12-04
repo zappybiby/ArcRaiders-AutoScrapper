@@ -58,6 +58,10 @@ def key_pressed(stop_key: str = DEFAULT_STOP_KEY) -> bool:
     return bool(state & 0x8000) or bool(state & 0x0001)
 
 
+def position() -> tuple[int, int]:
+    return win32api.GetCursorPos()
+
+
 def moveTo(x: int, y: int, duration: float = 0.0) -> None:
     _pydirectinput.moveTo(int(x), int(y), duration=duration)
 
