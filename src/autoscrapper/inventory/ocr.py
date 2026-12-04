@@ -11,9 +11,9 @@ import cv2
 import numpy as np
 
 from .debug_images import save_debug_image
-from .tesseract import read_single_line
-from .infobox import has_menu_header
+from .infobox import menu_header
 from .layout import inventory_count_rect
+from .tesseract import read_single_line
 
 TITLE_CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789().- '"
 
@@ -30,17 +30,10 @@ class InfoboxOcrResult:
     ocr_failed: bool = False
 
 
-def menu_title(panel: np.ndarray) -> str:
-    width = panel.shape[1]
-    scale = width / 250
-    top, bottom, margin = (max(1, round(n * scale)) for n in (6, 36, 7))
-    header = panel[top:bottom, margin:-margin]
-    if header.size == 0:
-        return ""
-    gray = cv2.cvtColor(header, cv2.COLOR_BGR2GRAY)
-    x, y, w, h = cv2.boundingRect((gray < 175).astype(np.uint8))
-    if not w or not h:
-        return ""
+def _menu_title(
+    gray: np.ndarray, bounds: tuple[int, int, int, int], scale: float
+) -> str:
+    x, y, w, h = bounds
     ink = gray[y : y + h, x : x + w]
     enlarged = cv2.resize(
         ink, None, fx=2 / scale, fy=2 / scale, interpolation=cv2.INTER_CUBIC
@@ -81,15 +74,17 @@ def _action_bounds(gray: np.ndarray, action: str) -> tuple[int, int, int, int] |
 def ocr_infobox(infobox_bgr: np.ndarray) -> InfoboxOcrResult:
     start = time.perf_counter()
     gray = cv2.cvtColor(infobox_bgr, cv2.COLOR_BGR2GRAY)
-    if not has_menu_header(infobox_bgr):
+    header = menu_header(gray)
+    if header is None:
         return InfoboxOcrResult(
             "", "", None, None, gray, time.perf_counter() - start, 0
         )
+    divider, title_bounds = header
     sell = _action_bounds(gray, "sell")
     recycle = _action_bounds(gray, "recycle")
     preprocess_time = time.perf_counter() - start
     start = time.perf_counter()
-    title = menu_title(infobox_bgr)
+    title = _menu_title(gray, title_bounds, divider / 44)
     return InfoboxOcrResult(
         title, title, sell, recycle, gray, preprocess_time, time.perf_counter() - start
     )
