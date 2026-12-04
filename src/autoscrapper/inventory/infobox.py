@@ -6,6 +6,8 @@ import numpy as np
 from .debug_images import save_debug_image
 from .layout import stash_ui_scale
 
+_MIN_PREVIEW_WIDTH = 48
+
 
 def menu_header(gray: np.ndarray) -> tuple[int, list[tuple[int, int, int, int]]] | None:
     """Measure the single-line header height and locate each printed title line."""
@@ -53,6 +55,22 @@ def menu_header(gray: np.ndarray) -> tuple[int, list[tuple[int, int, int, int]]]
     return line_height, lines
 
 
+def _panel_columns(region: np.ndarray) -> np.ndarray:
+    """Trim detached grid edges while keeping gaps within the panel artwork."""
+    cols = np.flatnonzero(region.mean(axis=0) > 0.65)
+    start, stop = 0, len(cols)
+    for cut in np.flatnonzero(np.diff(cols) > 1) + 1:
+        gap = cols[cut] - cols[cut - 1] - 1
+        # A grid edge can join the menu contour but contribute very few columns.
+        edge_limit = min(gap, _MIN_PREVIEW_WIDTH)
+        if cut < edge_limit:
+            start = cut
+        elif len(cols) - cut < edge_limit:
+            stop = cut
+            break
+    return cols[start:stop]
+
+
 def _panel_rects(frame: np.ndarray):
     if frame.size == 0:
         return
@@ -64,12 +82,12 @@ def _panel_rects(frame: np.ndarray):
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     for contour in sorted(contours, key=cv2.contourArea, reverse=True):
         x, y, w, h = cv2.boundingRect(contour)
-        if w < 48 or h < 32:
+        if w < _MIN_PREVIEW_WIDTH or h < 32:
             continue
         region = mask[y : y + h, x : x + w] > 0
         # The highlighted inventory slot can touch the panel along one side.
-        cols = np.flatnonzero(region.mean(axis=0) > 0.65)
-        if len(cols) < 48:
+        cols = _panel_columns(region)
+        if len(cols) < _MIN_PREVIEW_WIDTH:
             continue
         rows = np.flatnonzero(region[:, cols].mean(axis=1) > 0.80)
         if not len(rows):
