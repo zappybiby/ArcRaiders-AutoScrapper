@@ -47,6 +47,8 @@ def find_infobox(frame: np.ndarray) -> tuple[int, int, int, int] | None:
             continue
         left, right = int(2 * (x + cols[0])), min(width, int(2 * (x + cols[-1] + 1)))
         top, bottom = int(2 * (y + rows[0])), min(height, int(2 * (y + rows[-1] + 1)))
+        if not 190 * scale <= right - left <= 320 * scale:
+            continue
         if has_menu_header(frame[top:bottom, left:right]):
             return left, top, right - left, bottom - top
     return None
