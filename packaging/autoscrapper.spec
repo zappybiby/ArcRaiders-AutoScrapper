@@ -39,6 +39,12 @@ a = Analysis(
     datas=datas,
     hiddenimports=hidden,
 )
+if sys.platform == "win32":
+    # The scanner reads screenshots. Only OpenCV's video file backend uses this DLL.
+    a.binaries = [
+        entry for entry in a.binaries
+        if not Path(entry[0]).match("cv2/opencv_videoio_ffmpeg*.dll")
+    ]
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="autoscrapper", console=True, upx=False)
 dist = COLLECT(exe, a.binaries, a.datas, name="autoscrapper", upx=False)
