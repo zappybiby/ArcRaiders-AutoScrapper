@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/c1de27b2-4dd9-4d04-855a-b4faa4e9dd1a" alt="autoscrapper_logo4">
+  <img src=".github/assets/autoscrapper-demo.gif" alt="autoscrapper_logo4">
 </p>
 
 
@@ -53,22 +53,6 @@ How AutoScrapper Works:
 
 Linux notes:
 - Default target window title is `Arc Raiders`. Override with `AUTOSCRAPPER_TARGET_APP` if needed.
-
-## Project layout
-
-The application code lives in `src/autoscrapper/`.
-
-| Directory | Contents |
-| --- | --- |
-| `desktop/` | Window capture, keyboard, and mouse input. Files starting with `windows_` handle Windows input and the overlay. Files starting with `linux_` handle Linux input and XWayland. |
-| `inventory/` | Shared screen coordinates, grid and infobox detection, and OCR. |
-| `scanner/` | The scan loop and the in-game actions that open, sell, or recycle items. |
-| `tui/` | The Textual interface for scanning, editing rules, and tracking progress. |
-| `rules/` | Rule generation, player overrides, and the keep, sell, or recycle decision for each item. |
-| `progress/` | Quest and workshop progress calculations. The bundled game data lives in `progress/data/`. |
-| `items/` | The bundled default rules in `items_rules.default.json`. |
-
-Version 2 starts with a fresh profile in `%APPDATA%\AutoScrapper\v2\` on Windows or `~/.autoscrapper/v2/` on Linux. The profile stores quests, workshops, and scan settings in `config.json` and player overrides in `items_rules.custom.json`.
 
 ## Automated Data Updates
 
