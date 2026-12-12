@@ -1,12 +1,12 @@
 {
   "metadata": {
-    "generatedAt": "2026-12-03T16:06:57.059262Z",
+    "generatedAt": "2026-12-12T06:48:37.728153Z",
     "data": {
-      "lastUpdated": "2026-12-03T16:06:57.022779Z",
+      "lastUpdated": "2026-12-12T06:48:37.693705Z",
       "source": "https://metaforge.app/arc-raiders",
       "version": "autoscrapper-data-1"
     },
-    "itemCount": 1519,
+    "itemCount": 1538,
     "allQuestsCompleted": true
   },
   "items": [
@@ -1240,6 +1240,16 @@
       ]
     },
     {
+      "id": "anchor-beard-facial-hair",
+      "name": "Anchor Beard (Facial Hair)",
+      "value": 0,
+      "action": "sell",
+      "analysis": [
+        "No immediate use found",
+        "Safe to sell or recycle"
+      ]
+    },
+    {
       "id": "anchor-outfit",
       "name": "Anchor (Outfit)",
       "value": 0,
@@ -2202,6 +2212,16 @@
       ]
     },
     {
+      "id": "bell-bearer-raider-tool",
+      "name": "Bell Bearer (Raider Tool)",
+      "value": 0,
+      "action": "sell",
+      "analysis": [
+        "No immediate use found",
+        "Safe to sell or recycle"
+      ]
+    },
+    {
       "id": "bent-clothes-hanger",
       "name": "Bent Clothes Hanger",
       "value": 640,
@@ -2916,6 +2936,16 @@
       ]
     },
     {
+      "id": "caesar-cut-hair",
+      "name": "Caesar Cut (Hair)",
+      "value": 0,
+      "action": "sell",
+      "analysis": [
+        "No immediate use found",
+        "Safe to sell or recycle"
+      ]
+    },
+    {
       "id": "cafeteria-table",
       "name": "Cafeteria Table",
       "value": 0,
@@ -3114,6 +3144,26 @@
       ]
     },
     {
+      "id": "cast-iron-stove",
+      "name": "Cast Iron Stove",
+      "value": 0,
+      "action": "keep",
+      "analysis": [
+        "Legendary rarity - extremely valuable",
+        "Keep all legendaries"
+      ]
+    },
+    {
+      "id": "cast-iron-stove-design",
+      "name": "Cast Iron Stove Design",
+      "value": 0,
+      "action": "keep",
+      "analysis": [
+        "Legendary rarity - extremely valuable",
+        "Keep all legendaries"
+      ]
+    },
+    {
       "id": "castaway-outfit",
       "name": "Castaway (Outfit)",
       "value": 0,
@@ -3274,6 +3324,16 @@
         "Used in 11 crafting recipes",
         "Common crafting ingredient",
         "Override: treat 'Your Call' as Keep"
+      ]
+    },
+    {
+      "id": "chicken-taunt-emote",
+      "name": "Chicken Taunt (Emote)",
+      "value": 0,
+      "action": "sell",
+      "analysis": [
+        "No immediate use found",
+        "Safe to sell or recycle"
       ]
     },
     {
@@ -4607,6 +4667,17 @@
       ]
     },
     {
+      "id": "expired-override-code",
+      "name": "Expired Override Code",
+      "value": 100,
+      "action": "keep",
+      "analysis": [
+        "Key - opens locked areas and containers",
+        "Review based on areas you want to access",
+        "Override: treat 'Your Call' as Keep"
+      ]
+    },
+    {
       "id": "expired-pasta",
       "name": "Expired Pasta",
       "value": 1000,
@@ -4882,6 +4953,16 @@
     {
       "id": "extended-shotgun-mag-iii-recipe",
       "name": "Extended Shotgun Mag III Blueprint",
+      "value": 5000,
+      "action": "keep",
+      "analysis": [
+        "Legendary rarity - extremely valuable",
+        "Keep all legendaries"
+      ]
+    },
+    {
+      "id": "exuvia-stencil",
+      "name": "Exuvia Stencil",
       "value": 5000,
       "action": "keep",
       "analysis": [
@@ -5364,6 +5445,17 @@
       "analysis": [
         "Recycles into: 8x Metal Parts",
         "Recycle value: Components (600 coins) worth less than Item (640 coins)"
+      ]
+    },
+    {
+      "id": "fulgurite-stencil",
+      "name": "Fulgurite Stencil",
+      "value": 5000,
+      "action": "keep",
+      "analysis": [
+        "Epic rarity",
+        "May have future use - review carefully",
+        "Override: treat 'Your Call' as Keep"
       ]
     },
     {
@@ -10774,6 +10866,16 @@
       ]
     },
     {
+      "id": "new-year-oil-lamp-backpack-charm",
+      "name": "New Year Oil Lamp (Backpack Charm)",
+      "value": 0,
+      "action": "sell",
+      "analysis": [
+        "No immediate use found",
+        "Safe to sell or recycle"
+      ]
+    },
+    {
       "id": "noisemaker",
       "name": "Noisemaker",
       "value": 640,
@@ -10922,6 +11024,28 @@
       "analysis": [
         "No immediate use found",
         "Safe to sell or recycle"
+      ]
+    },
+    {
+      "id": "ornate-cottage-sofa",
+      "name": "Ornate Cottage Sofa",
+      "value": 0,
+      "action": "keep",
+      "analysis": [
+        "Epic rarity",
+        "May have future use - review carefully",
+        "Override: treat 'Your Call' as Keep"
+      ]
+    },
+    {
+      "id": "ornate-cottage-sofa-design",
+      "name": "Ornate Cottage Sofa Design",
+      "value": 5000,
+      "action": "keep",
+      "analysis": [
+        "Epic rarity",
+        "May have future use - review carefully",
+        "Override: treat 'Your Call' as Keep"
       ]
     },
     {
@@ -11105,6 +11229,16 @@
       "analysis": [
         "High value (2000 coins)",
         "No crafting or upgrade use"
+      ]
+    },
+    {
+      "id": "pat-on-shoulder-emote",
+      "name": "Pat On Shoulder (Emote)",
+      "value": 0,
+      "action": "sell",
+      "analysis": [
+        "No immediate use found",
+        "Safe to sell or recycle"
       ]
     },
     {
@@ -11864,6 +11998,26 @@
     {
       "id": "radio-renegade-outfit",
       "name": "Radio Renegade (Outfit)",
+      "value": 0,
+      "action": "sell",
+      "analysis": [
+        "No immediate use found",
+        "Safe to sell or recycle"
+      ]
+    },
+    {
+      "id": "ragno-helmet",
+      "name": "Ragno Helmet (Scrappy Outfit)",
+      "value": 0,
+      "action": "sell",
+      "analysis": [
+        "No immediate use found",
+        "Safe to sell or recycle"
+      ]
+    },
+    {
+      "id": "ragno-outfit",
+      "name": "Ragno (Outfit)",
       "value": 0,
       "action": "sell",
       "analysis": [
@@ -12912,6 +13066,16 @@
       ]
     },
     {
+      "id": "shepherd-outfit",
+      "name": "Shepherd (Outfit)",
+      "value": 0,
+      "action": "sell",
+      "analysis": [
+        "No immediate use found",
+        "Safe to sell or recycle"
+      ]
+    },
+    {
       "id": "sheriff-badge-backpack-charm",
       "name": "Sheriff Badge (Backpack Charm)",
       "value": 0,
@@ -13753,8 +13917,29 @@
       ]
     },
     {
+      "id": "storm-hut-override-code",
+      "name": "Storm Hut Override Code",
+      "value": 100,
+      "action": "keep",
+      "analysis": [
+        "Key - opens locked areas and containers",
+        "Review based on areas you want to access",
+        "Override: treat 'Your Call' as Keep"
+      ]
+    },
+    {
       "id": "straw",
       "name": "Straw (Scrappy Outfit)",
+      "value": 0,
+      "action": "sell",
+      "analysis": [
+        "No immediate use found",
+        "Safe to sell or recycle"
+      ]
+    },
+    {
+      "id": "straw-ram-backpack-attachment",
+      "name": "Straw Ram (Backpack Attachment)",
       "value": 0,
       "action": "sell",
       "analysis": [
@@ -14568,6 +14753,17 @@
       "analysis": [
         "Recycles into: 2x ARC Alloy, 2x Chemicals",
         "Recycle value: Components (500 coins) worth less than Item (640 coins)"
+      ]
+    },
+    {
+      "id": "tiger-iron-stencil",
+      "name": "Tiger Iron Stencil",
+      "value": 5000,
+      "action": "keep",
+      "analysis": [
+        "Epic rarity",
+        "May have future use - review carefully",
+        "Override: treat 'Your Call' as Keep"
       ]
     },
     {
