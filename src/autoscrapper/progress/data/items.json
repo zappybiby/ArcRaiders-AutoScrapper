@@ -1099,6 +1099,15 @@
     "recyclesInto": null
   },
   {
+    "id": "anchor-beard-facial-hair",
+    "name": "Anchor Beard (Facial Hair)",
+    "type": "Cosmetic",
+    "rarity": null,
+    "value": 0,
+    "recipe": null,
+    "recyclesInto": null
+  },
+  {
     "id": "anchor-outfit",
     "name": "Anchor (Outfit)",
     "type": "Outfits",
@@ -2262,6 +2271,15 @@
     "recyclesInto": null
   },
   {
+    "id": "bell-bearer-raider-tool",
+    "name": "Bell Bearer (Raider Tool)",
+    "type": "Cosmetic",
+    "rarity": null,
+    "value": 0,
+    "recipe": null,
+    "recyclesInto": null
+  },
+  {
     "id": "bent-clothes-hanger",
     "name": "Bent Clothes Hanger",
     "type": "Trinket",
@@ -3220,6 +3238,15 @@
     "recyclesInto": null
   },
   {
+    "id": "caesar-cut-hair",
+    "name": "Caesar Cut (Hair)",
+    "type": "Cosmetic",
+    "rarity": null,
+    "value": 0,
+    "recipe": null,
+    "recyclesInto": null
+  },
+  {
     "id": "cafeteria-table",
     "name": "Cafeteria Table",
     "type": "Furniture",
@@ -3478,6 +3505,24 @@
     "recyclesInto": null
   },
   {
+    "id": "cast-iron-stove",
+    "name": "Cast Iron Stove",
+    "type": "Furniture",
+    "rarity": "legendary",
+    "value": 0,
+    "recipe": null,
+    "recyclesInto": null
+  },
+  {
+    "id": "cast-iron-stove-design",
+    "name": "Cast Iron Stove Design",
+    "type": "Design",
+    "rarity": "legendary",
+    "value": 0,
+    "recipe": null,
+    "recyclesInto": null
+  },
+  {
     "id": "cat-bed",
     "name": "Cat Bed",
     "type": "Trinket",
@@ -3645,6 +3690,15 @@
     "type": "Basic Material",
     "rarity": "common",
     "value": 50,
+    "recipe": null,
+    "recyclesInto": null
+  },
+  {
+    "id": "chicken-taunt-emote",
+    "name": "Chicken Taunt (Emote)",
+    "type": "Cosmetic",
+    "rarity": null,
+    "value": 0,
     "recipe": null,
     "recyclesInto": null
   },
@@ -5230,6 +5284,15 @@
     "recyclesInto": null
   },
   {
+    "id": "expired-override-code",
+    "name": "Expired Override Code",
+    "type": "Key",
+    "rarity": null,
+    "value": 100,
+    "recipe": null,
+    "recyclesInto": null
+  },
+  {
     "id": "expired-pasta",
     "name": "Expired Pasta",
     "type": "Trinket",
@@ -5541,6 +5604,15 @@
     "id": "extended-shotgun-mag-iii-recipe",
     "name": "Extended Shotgun Mag III Blueprint",
     "type": "Blueprint",
+    "rarity": "legendary",
+    "value": 5000,
+    "recipe": null,
+    "recyclesInto": null
+  },
+  {
+    "id": "exuvia-stencil",
+    "name": "Exuvia Stencil",
+    "type": "Stencil",
     "rarity": "legendary",
     "value": 5000,
     "recipe": null,
@@ -6433,6 +6505,15 @@
     "type": "Cosmetic",
     "rarity": null,
     "value": 0,
+    "recipe": null,
+    "recyclesInto": null
+  },
+  {
+    "id": "fulgurite-stencil",
+    "name": "Fulgurite Stencil",
+    "type": "Stencil",
+    "rarity": "epic",
+    "value": 5000,
     "recipe": null,
     "recyclesInto": null
   },
@@ -9103,6 +9184,15 @@
     "recyclesInto": null
   },
   {
+    "id": "new-year-oil-lamp-backpack-charm",
+    "name": "New Year Oil Lamp (Backpack Charm)",
+    "type": "Cosmetic",
+    "rarity": null,
+    "value": 0,
+    "recipe": null,
+    "recyclesInto": null
+  },
+  {
     "id": "game-cosmetic-1483730433",
     "name": "No (Emote)",
     "type": "Cosmetic",
@@ -9303,6 +9393,24 @@
     "type": "Outfits",
     "rarity": null,
     "value": 0,
+    "recipe": null,
+    "recyclesInto": null
+  },
+  {
+    "id": "ornate-cottage-sofa",
+    "name": "Ornate Cottage Sofa",
+    "type": "Furniture",
+    "rarity": "epic",
+    "value": 0,
+    "recipe": null,
+    "recyclesInto": null
+  },
+  {
+    "id": "ornate-cottage-sofa-design",
+    "name": "Ornate Cottage Sofa Design",
+    "type": "Design",
+    "rarity": "epic",
+    "value": 5000,
     "recipe": null,
     "recyclesInto": null
   },
@@ -9559,6 +9667,15 @@
   {
     "id": "game-cosmetic-n775997320",
     "name": "Pathfinder (Backpack)",
+    "type": "Cosmetic",
+    "rarity": null,
+    "value": 0,
+    "recipe": null,
+    "recyclesInto": null
+  },
+  {
+    "id": "pat-on-shoulder-emote",
+    "name": "Pat On Shoulder (Emote)",
     "type": "Cosmetic",
     "rarity": null,
     "value": 0,
@@ -10444,6 +10561,24 @@
   {
     "id": "radio-renegade-outfit",
     "name": "Radio Renegade (Outfit)",
+    "type": "Outfits",
+    "rarity": null,
+    "value": 0,
+    "recipe": null,
+    "recyclesInto": null
+  },
+  {
+    "id": "ragno-helmet",
+    "name": "Ragno Helmet (Scrappy Outfit)",
+    "type": "Cosmetic",
+    "rarity": null,
+    "value": 0,
+    "recipe": null,
+    "recyclesInto": null
+  },
+  {
+    "id": "ragno-outfit",
+    "name": "Ragno (Outfit)",
     "type": "Outfits",
     "rarity": null,
     "value": 0,
@@ -11681,6 +11816,15 @@
     "type": "Basic Material",
     "rarity": "common",
     "value": 100,
+    "recipe": null,
+    "recyclesInto": null
+  },
+  {
+    "id": "shepherd-outfit",
+    "name": "Shepherd (Outfit)",
+    "type": "Outfits",
+    "rarity": null,
+    "value": 0,
     "recipe": null,
     "recyclesInto": null
   },
@@ -12939,6 +13083,24 @@
     }
   },
   {
+    "id": "storm-hut-override-code",
+    "name": "Storm Hut Override Code",
+    "type": "Key",
+    "rarity": "rare",
+    "value": 100,
+    "recipe": null,
+    "recyclesInto": null
+  },
+  {
+    "id": "straw-ram-backpack-attachment",
+    "name": "Straw Ram (Backpack Attachment)",
+    "type": "Cosmetic",
+    "rarity": null,
+    "value": 0,
+    "recipe": null,
+    "recyclesInto": null
+  },
+  {
     "id": "straw",
     "name": "Straw (Scrappy Outfit)",
     "type": "Cosmetic",
@@ -12993,19 +13155,19 @@
     "recyclesInto": null
   },
   {
-    "id": "study-armchair-design-res-sofa-01-y150-a",
+    "id": "study-armchair-design-res-armchair-01-a",
     "name": "Study Armchair Design",
     "type": "Design",
-    "rarity": "uncommon",
+    "rarity": "legendary",
     "value": 5000,
     "recipe": null,
     "recyclesInto": null
   },
   {
-    "id": "study-armchair-design-res-armchair-01-a",
+    "id": "study-armchair-design-res-sofa-01-y150-a",
     "name": "Study Armchair Design",
     "type": "Design",
-    "rarity": "legendary",
+    "rarity": "uncommon",
     "value": 5000,
     "recipe": null,
     "recyclesInto": null
@@ -13849,6 +14011,15 @@
     "type": "Cosmetic",
     "rarity": null,
     "value": 0,
+    "recipe": null,
+    "recyclesInto": null
+  },
+  {
+    "id": "tiger-iron-stencil",
+    "name": "Tiger Iron Stencil",
+    "type": "Stencil",
+    "rarity": "epic",
+    "value": 5000,
     "recipe": null,
     "recyclesInto": null
   },
