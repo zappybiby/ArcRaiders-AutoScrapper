@@ -1,5 +1,9 @@
 repos:
-  - repo: https://github.com/psf/black
-    rev: 26.10.1
+  - repo: local
     hooks:
       - id: black
+        name: black
+        entry: uv run --extra dev black
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
